@@ -34,12 +34,12 @@ class VotingRecordsResultsAuditTest extends TestCase
             ->assertOk()
             ->assertSee($ownReceipt->receipt_reference)
             ->assertDontSee('other-receipt')
-            ->assertSee('<h1>My Voting Record</h1>', false)
-            ->assertSee('Swipe or scroll sideways to see all receipt details.')
-            ->assertSee('candidate choices are never shown');
+            ->assertSeeText('My Voting Record')
+            ->assertSeeText('Submission receipts')
+            ->assertSeeText('Candidate choices are never displayed here.');
     }
 
-    public function test_published_results_show_aggregate_counts_and_export_csv(): void
+    public function test_published_results_show_aggregate_counts_and_export_pdf(): void
     {
         $block = $this->createBlock();
         $voter = User::factory()->create(['role' => 'voter', 'block_id' => $block->id, 'is_verified' => true, 'is_active' => true]);
@@ -47,7 +47,7 @@ class VotingRecordsResultsAuditTest extends TestCase
         ElectionEligibility::create(['election_id' => $election->id, 'voter_id' => $voter->id, 'block_id' => $block->id]);
         $position = Position::create(['election_id' => $election->id, 'name' => 'President', 'max_votes' => 1, 'is_required' => true]);
         $candidate = Candidate::create(['position_id' => $position->id, 'full_name' => 'Candidate One']);
-        $this->createReceipt($election, $voter, 'aggregate-receipt');
+        $this->createReceipt($election, $voter, 'aggregate-receipt')->update(['status' => 'confirmed']);
         BallotVote::create([
             'id' => (string) Str::uuid(),
             'election_id' => $election->id,
@@ -60,15 +60,29 @@ class VotingRecordsResultsAuditTest extends TestCase
             ->assertOk()
             ->assertSee('Candidate One')
             ->assertSeeText('1 confirmed ballot')
-            ->assertSee('aggregate totals only');
+            ->assertSeeText('Published aggregate totals; individual ballot choices remain private.')
+            ->assertDontSee('aggregate-receipt');
 
-        $this->actingAs($voter)
+        $download = $this->actingAs($voter)
             ->get(route('voter.results.export', $election))
             ->assertOk()
-            ->assertDownload('election-'.$election->id.'-results.csv')
-            ->assertStreamedContent("position,candidate,votes\nPresident,\"Candidate One\",1\n");
+            ->assertDownload('cics-results-block-election.pdf')
+            ->assertHeader('Content-Type', 'application/pdf');
 
-        $this->assertDatabaseHas('audit_logs', ['actor_id' => $voter->id, 'action' => 'results_exported']);
+        $pdf = $download->getContent();
+        $this->assertIsString($pdf);
+        $this->assertStringStartsWith('%PDF-', $pdf);
+        $this->assertStringContainsString('(President)', $pdf);
+        $this->assertStringContainsString('(Candidate One)', $pdf);
+        $this->assertStringContainsString('(1 selections recorded)', $pdf);
+        $this->assertStringNotContainsString('aggregate-receipt', $pdf);
+
+        $this->assertDatabaseHas('audit_logs', [
+            'actor_id' => $voter->id,
+            'election_id' => $election->id,
+            'action' => 'results_exported',
+            'metadata->format' => 'pdf',
+        ]);
     }
 
     public function test_audit_log_is_restricted_to_managers_and_can_filter_by_election(): void

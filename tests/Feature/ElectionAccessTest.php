@@ -260,14 +260,20 @@ class ElectionAccessTest extends TestCase
             ->actingAs($manager)
             ->delete(route('admin.students.destroy', $voter))
             ->assertRedirect(route('admin.students.index'))
-            ->assertSessionHas('error');
+            ->assertSessionHas('error', 'A voter included in an opened election cannot be removed.');
 
         $this->assertDatabaseHas('users', ['id' => $voter->id]);
 
-        $this->actingAs($manager)
+        $this->from(route('admin.blocks.index'))
             ->delete(route('admin.blocks.destroy', $block))
-            ->assertStatus(422);
+            ->assertRedirect(route('admin.blocks.index'))
+            ->assertSessionHas('error', 'Blocks linked to an election cannot be deleted.');
 
         $this->assertDatabaseHas('blocks', ['id' => $block->id]);
+        $this->assertDatabaseHas('election_eligibilities', [
+            'election_id' => $election->id,
+            'voter_id' => $voter->id,
+            'block_id' => $block->id,
+        ]);
     }
 }

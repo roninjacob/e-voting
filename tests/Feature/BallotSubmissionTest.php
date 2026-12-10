@@ -33,18 +33,19 @@ class BallotSubmissionTest extends TestCase
 
         $this->actingAs($manager)->post(route('admin.candidates.store', [$election, $position]), [
             'full_name' => 'Candidate One',
-            'education' => 'BS Information Technology',
-            'experience' => 'Class representative',
-            'awards' => "Dean's List",
+            'party' => 'Student Alliance',
+            'platform' => 'Expand peer tutoring',
             'photo' => UploadedFile::fake()->create('candidate.jpg', 10, 'image/jpeg'),
-        ])->assertRedirect();
+        ])->assertRedirect()
+            ->assertSessionHasNoErrors();
 
         $candidate = Candidate::query()->firstOrFail();
         $this->assertDatabaseHas('candidates', [
             'id' => $candidate->id,
-            'education' => 'BS Information Technology',
-            'experience' => 'Class representative',
-            'awards' => "Dean's List",
+            'position_id' => $position->id,
+            'full_name' => 'Candidate One',
+            'party' => 'Student Alliance',
+            'platform' => 'Expand peer tutoring',
         ]);
         Storage::disk('public')->assertExists($candidate->photo_path);
     }
@@ -62,18 +63,17 @@ class BallotSubmissionTest extends TestCase
         $candidate = Candidate::create([
             'position_id' => $position->id,
             'full_name' => 'Candidate One',
-            'education' => 'BS Information Technology',
-            'experience' => 'Class representative',
-            'awards' => "Dean's List",
+            'party' => 'Student Alliance',
+            'platform' => 'Expand peer tutoring',
             'photo_path' => $photoPath,
         ]);
         $payload = ['selections' => [$position->id => [$candidate->id]]];
 
         $this->actingAs($voter)->get(route('voter.ballot.show', $election))
             ->assertOk()
-            ->assertSee('BS Information Technology')
-            ->assertSee('Class representative')
-            ->assertSee("Dean's List")
+            ->assertSeeText('Candidate One')
+            ->assertSeeText('Student Alliance')
+            ->assertSeeText('Expand peer tutoring')
             ->assertSee(asset('storage/'.$photoPath), false);
 
         $this->actingAs($voter)->post(route('voter.ballot.store', $election), $payload)->assertRedirect(route('voter.elections'));

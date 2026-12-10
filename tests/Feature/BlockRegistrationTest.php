@@ -60,10 +60,10 @@ class BlockRegistrationTest extends TestCase
             ->assertSee('maxlength="12"', false)
             ->assertSee('formatStudentCodePrefix', false)
             ->assertSee('Use 8–12 characters.')
-            ->assertSee('Block 1101')
-            ->assertSee('Block 1105')
-            ->assertSee('Block 3101-BA')
-            ->assertSee('Block 3305-NT')
+            ->assertSeeText('BSIT 1101')
+            ->assertSeeText('BSIT 1105')
+            ->assertSeeText('BSIT 3101 — Business Analytics (BA)')
+            ->assertSeeText('BSIT 3305 — Network Technology (NT)')
             ->assertSee('First Semester')
             ->assertSee('Second Semester')
             ->assertSee('data-semester="1"', false)
@@ -269,8 +269,8 @@ class BlockRegistrationTest extends TestCase
 
         $this->get(route('admin.elections.index'))
             ->assertOk()
-            ->assertSee('BSIT 3101 — Year 3, Sem 1 — Business Analytics')
-            ->assertSee('BSIT 3101 — Year 3, Sem 1 — Network Technology');
+            ->assertSeeText('BSIT 3101 — 3rd Year, Sem 1 — Business Analytics')
+            ->assertSeeText('BSIT 3101 — 3rd Year, Sem 1 — Network Technology');
     }
 
     /**
