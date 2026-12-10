@@ -1802,7 +1802,8 @@ body::before {
     .student-dashboard-page .dashboard-columns--student > .dashboard-stack { min-height: auto; }
     .student-dashboard-page .student-election-grid { overflow: visible; padding-right: 0; }
     .profile-dashboard-page .main-content { overflow-x: hidden; overflow-y: auto; }
-    .profile-dashboard-page .profile-panel { flex: 0 0 auto; min-height: auto; overflow: hidden; }
+    .profile-dashboard-page .profile-panel { min-height: auto; overflow: hidden; }
+    .profile-dashboard-page .main-content > :is(.profile-panel, .profile-account-overview, .profile-password-panel) { flex: 0 0 auto; }
 }
 
 /* Admin overview inspired by the supplied dashboard reference, in the CICS palette. */
