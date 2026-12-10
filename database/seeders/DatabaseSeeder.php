@@ -18,6 +18,14 @@ class DatabaseSeeder extends Seeder
     public function run(): void
     {
         $this->call(BlockSeeder::class);
+
+        $shouldSeedDemoAccounts = app()->runningUnitTests()
+            || (app()->environment('local') && config('app.seed_demo_accounts'));
+
+        if (! $shouldSeedDemoAccounts) {
+            return;
+        }
+
         $block1 = Block::query()->where([
             'program' => 'BSIT',
             'section' => '1101',

@@ -1,151 +1,274 @@
 <x-layouts.app title="Manage Elections">
-<div class="page-header d-flex justify-content-between align-items-center">
-    <div>
-        <h2>Manage Elections</h2>
-        <div class="election-status-bar">
-            <span style="color:var(--text-muted);">All block elections</span>
-        </div>
-    </div>
-    <a href="{{ route('admin.elections.index') }}" class="btn-gold" onclick="event.preventDefault(); document.getElementById('createElectionCard').scrollIntoView({behavior: 'smooth'});">
-        <i class="bi bi-plus-lg"></i> New Election
-    </a>
-</div>
+@php
+    $electionStats = collect($elections)->countBy('status');
+    $totalElections = collect($elections)->count();
+    $openElections = $electionStats->get('open', 0);
+    $setupElections = $electionStats->get('draft', 0) + $electionStats->get('configured', 0);
+    $finishedElections = $electionStats->get('closed', 0) + $electionStats->get('published', 0);
+    $electionStages = [
+        ['key' => 'draft', 'label' => 'Draft', 'note' => 'Being prepared'],
+        ['key' => 'configured', 'label' => 'Configured', 'note' => 'Ready to open'],
+        ['key' => 'open', 'label' => 'Open', 'note' => 'Accepting ballots'],
+        ['key' => 'closed', 'label' => 'Closed', 'note' => 'Voting ended'],
+        ['key' => 'published', 'label' => 'Published', 'note' => 'Results available'],
+    ];
+@endphp
 
-<div class="dark-card mb-4" id="createElectionCard">
-    <div class="card-head">
-        <i class="bi bi-plus-circle me-1" style="color:var(--gold);"></i> Create Draft Election
-    </div>
-    <div class="card-body-inner">
-        <form method="POST" action="{{ route('admin.elections.store') }}" class="row g-3">
+<div class="elections-admin-page" role="region" aria-labelledby="electionsPageTitle">
+    <header class="elections-page-heading">
+        <div>
+            <span class="elections-eyebrow"><i class="bi bi-check2-square" aria-hidden="true"></i> Election workspace</span>
+            <h1 id="electionsPageTitle">Manage elections</h1>
+            <p>Create elections, prepare candidates, and follow each election through its lifecycle.</p>
+        </div>
+        <a href="#createElectionCard" class="elections-primary-button" onclick="document.getElementById('createElectionCard').scrollIntoView({behavior:'smooth',block:'center'}); document.getElementById('electionTitle').focus({preventScroll:true}); return false;">
+            <i class="bi bi-plus-lg" aria-hidden="true"></i> New election
+        </a>
+    </header>
+
+    <section class="elections-summary-grid" aria-label="Election summary">
+        <article class="elections-summary-card">
+            <span class="elections-summary-icon"><i class="bi bi-collection" aria-hidden="true"></i></span>
+            <div><span>Total elections</span><strong>{{ $totalElections }}</strong><small>All scopes and stages</small></div>
+        </article>
+        <article class="elections-summary-card is-open">
+            <span class="elections-summary-icon"><i class="bi bi-broadcast" aria-hidden="true"></i></span>
+            <div><span>Voting open</span><strong>{{ $openElections }}</strong><small>Accepting ballots now</small></div>
+        </article>
+        <article class="elections-summary-card is-setup">
+            <span class="elections-summary-icon"><i class="bi bi-pencil-square" aria-hidden="true"></i></span>
+            <div><span>In setup</span><strong>{{ $setupElections }}</strong><small>Draft or ready to open</small></div>
+        </article>
+        <article class="elections-summary-card is-finished">
+            <span class="elections-summary-icon"><i class="bi bi-flag" aria-hidden="true"></i></span>
+            <div><span>Finished</span><strong>{{ $finishedElections }}</strong><small>Closed or results published</small></div>
+        </article>
+    </section>
+
+    <section class="elections-stage-panel" aria-labelledby="electionStageTitle">
+        <div class="elections-stage-heading">
+            <span class="elections-panel-icon"><i class="bi bi-bar-chart-line" aria-hidden="true"></i></span>
+            <div>
+                <span class="elections-eyebrow">Lifecycle overview</span>
+                <h2 id="electionStageTitle">Election status distribution</h2>
+                <p>See how elections are moving through each stage.</p>
+            </div>
+            <span class="elections-stage-total"><strong>{{ $totalElections }}</strong> total</span>
+        </div>
+        <div class="elections-stage-chart" role="list" aria-label="Elections by status">
+            @foreach($electionStages as $stage)
+                @php
+                    $stageCount = $electionStats->get($stage['key'], 0);
+                    $stageWidth = $totalElections > 0 ? round(($stageCount / $totalElections) * 100, 1) : 0;
+                @endphp
+                <div class="elections-stage-row stage-{{ $stage['key'] }}" role="listitem">
+                    <div class="elections-stage-label"><span class="elections-stage-dot" aria-hidden="true"></span><strong>{{ $stage['label'] }}</strong><small>{{ $stage['note'] }}</small></div>
+                    <div class="elections-stage-track" role="img" tabindex="0" data-tooltip="{{ $stageCount }} {{ \Illuminate\Support\Str::plural('election', $stageCount) }} · {{ $stageWidth }}% of all elections" aria-label="{{ $stageCount }} {{ \Illuminate\Support\Str::plural('election', $stageCount) }} in {{ $stage['label'] }} status">
+                        <span class="elections-stage-fill" style="--stage-width: {{ $stageWidth }}%" title="{{ $stageCount }} {{ \Illuminate\Support\Str::plural('election', $stageCount) }} · {{ $stageWidth }}% of all elections"></span>
+                    </div>
+                    <strong class="elections-stage-count" tabindex="0" aria-label="{{ $stageCount }} {{ \Illuminate\Support\Str::plural('election', $stageCount) }}: {{ $stageWidth }} percent">{{ $stageCount }}<small>{{ $stageWidth }}%</small></strong>
+                </div>
+            @endforeach
+        </div>
+    </section>
+
+    <section class="elections-create-panel" id="createElectionCard" aria-labelledby="createElectionTitle">
+        <div class="elections-panel-heading">
+            <span class="elections-panel-icon"><i class="bi bi-calendar2-plus" aria-hidden="true"></i></span>
+            <div>
+                <span class="elections-eyebrow">Start a new workflow</span>
+                <h2 id="createElectionTitle">Create a draft election</h2>
+                <p>Set its scope and schedule first. You can add positions and candidates before opening voting.</p>
+            </div>
+        </div>
+        <form method="POST" action="{{ route('admin.elections.store') }}" class="elections-create-form">
             @csrf
-            <div class="col-md-2">
-                <label class="form-label text-muted small text-uppercase fw-bold">Election Scope</label>
-                <select class="form-control bg-dark text-light border-secondary" name="scope" id="electionScope" required>
-                    <option value="block">Block election</option>
-                    <option value="all_cics">Student Council — All CICS</option>
+            <div class="elections-form-field">
+                <label for="electionScope">Election scope</label>
+                <select class="form-control" name="scope" id="electionScope" required>
+                    <option value="block" @selected(old('scope', 'block') === 'block')>Block election</option>
+                    <option value="all_cics" @selected(old('scope') === 'all_cics')>Student Council — All CICS</option>
                 </select>
             </div>
-            <div class="col-md-2" id="electionBlockField">
-                <label class="form-label text-muted small text-uppercase fw-bold">Block</label>
-                <select class="form-control bg-dark text-light border-secondary" name="block_id" id="electionBlock">
-                    <option value="">— Select Block —</option>
+            <div class="elections-form-field" id="electionBlockField">
+                <label for="electionBlock">Block</label>
+                <select class="form-control" name="block_id" id="electionBlock">
+                    <option value="">— Select block —</option>
                     @foreach($blocks as $block)
-                        <option value="{{ $block->id }}">BSIT {{ $block->section }} — Year {{ $block->year_level }}, Sem {{ $block->semester }}@if($block->track) — {{ $block->majorName() }}@endif</option>
+                        <option value="{{ $block->id }}" @selected((string) old('block_id') === (string) $block->id)>BSIT {{ $block->section }} — {{ $block->yearLabel() }}, Sem {{ $block->semester }}@if($block->track) — {{ $block->majorName() }}@endif</option>
                     @endforeach
                 </select>
             </div>
-            <div class="col-md-2">
-                <label class="form-label text-muted small text-uppercase fw-bold">Election Title</label>
-                <input class="form-control bg-dark text-light border-secondary" name="title" placeholder="e.g. BSIT 1101 Student Council Election" required>
+            <div class="elections-form-field elections-title-field">
+                <label for="electionTitle">Election title</label>
+                <input class="form-control" id="electionTitle" name="title" value="{{ old('title') }}" placeholder="e.g. CICS Student Council Election" maxlength="160" required>
             </div>
-            <div class="col-md-2">
-                <label class="form-label text-muted small text-uppercase fw-bold">Start Date</label>
-                <input class="form-control bg-dark text-light border-secondary" type="datetime-local" name="starts_at" required>
+            <div class="elections-form-field">
+                <label for="electionStartsAt">Start date and time</label>
+                <input class="form-control" id="electionStartsAt" type="datetime-local" name="starts_at" value="{{ old('starts_at') }}" required>
             </div>
-            <div class="col-md-2">
-                <label class="form-label text-muted small text-uppercase fw-bold">End Date</label>
-                <input class="form-control bg-dark text-light border-secondary" type="datetime-local" name="ends_at" required>
+            <div class="elections-form-field">
+                <label for="electionEndsAt">End date and time</label>
+                <input class="form-control" id="electionEndsAt" type="datetime-local" name="ends_at" value="{{ old('ends_at') }}" required>
             </div>
-            <div class="col-md-2 d-flex align-items-end">
-                <button type="submit" class="btn w-100" style="background:var(--gold);border:none;color:#061a18;font-weight:700;">Create draft</button>
+            <div class="elections-form-action">
+                <button type="submit" class="elections-primary-button"><i class="bi bi-plus-circle" aria-hidden="true"></i> Create draft</button>
             </div>
         </form>
-    </div>
-</div>
+        @if($errors->any())
+            <div class="elections-validation-message" role="alert"><i class="bi bi-exclamation-circle" aria-hidden="true"></i> Please review the election details and try again.</div>
+        @endif
+    </section>
 
-<div class="dark-card">
-    <div class="card-body-inner" style="border-bottom: 1px solid var(--card-border); font-size: 0.85rem; color: var(--text-muted);">
-        Add positions and active candidates, then click <strong>Advance</strong> to open voting. Open elections appear in My Ballot for students in the assigned block.
-    </div>
-    <div style="overflow-x:auto;">
-        <table class="dark-table">
-            <thead>
-                <tr>
-                    <th>#</th>
-                    <th>Title</th>
-                    <th>Block</th>
-                    <th>Status</th>
-                    <th>Start</th>
-                    <th>End</th>
-                    <th>Actions</th>
-                </tr>
-            </thead>
-            <tbody>
-            @forelse($elections as $el)
-                @php
-                    $statusClasses = ['draft'=>'badge-draft','configured'=>'badge-configured','open'=>'badge-open','closed'=>'badge-closed','published'=>'badge-published'];
-                    $statusClass = $statusClasses[$el->status] ?? 'badge-draft';
-                    $transitionLabels = [
-                        'draft' => 'Finish Setup',
-                        'configured' => 'Open Voting',
-                        'open' => 'Close Voting',
-                        'closed' => 'Publish Election',
-                    ];
-                @endphp
-                <tr>
-                    <td style="color:var(--text-muted);">{{ $el->id }}</td>
-                    <td style="font-weight:600;">{{ $el->title }}</td>
-                    <td style="color:var(--text-muted);">
-                        {{ $el->scopeLabel() }}
-                        @if($el->block)
-                        — Year {{ $el->block->year_level }}, Sem {{ $el->block->semester }}@if($el->block->track) — {{ $el->block->majorName() }}@endif
-                        @endif
-                    </td>
-                    <td><span class="badge-status {{ $statusClass }}">{{ ucfirst($el->status) }}</span></td>
-                    <td style="color:var(--text-muted);font-size:.78rem;">{{ $el->starts_at?->format('M d, Y') }}</td>
-                    <td style="color:var(--text-muted);font-size:.78rem;">{{ $el->ends_at?->format('M d, Y') }}</td>
-                    <td>
-                        <div style="display:flex;gap:6px;align-items:center;flex-wrap:wrap;">
-                            <a href="{{ route('admin.positions.index', $el) }}" class="btn-sm-icon" title="Manage Positions"><i class="bi bi-diagram-3"></i></a>
-                            <a href="{{ route('admin.candidates.index', $el) }}" class="btn-sm-icon" title="Manage Candidates"><i class="bi bi-people"></i></a>
-                            @if(in_array($el->status, ['closed', 'published']))
-                            <a href="{{ route('admin.results.show', $el) }}" class="btn-sm-icon" title="View Results"><i class="bi bi-bar-chart"></i></a>
-                            @endif
+    <section class="elections-list-panel" aria-labelledby="electionsListTitle">
+        <div class="elections-list-heading">
+            <div>
+                <span class="elections-eyebrow">Election directory</span>
+                <h2 id="electionsListTitle">Your elections</h2>
+                <p>Use the actions to manage setup, candidates, voting, and published results.</p>
+            </div>
+            <span class="elections-count-pill"><strong id="electionsVisibleCount">{{ $totalElections }}</strong> of {{ $totalElections }} shown</span>
+        </div>
 
-                            @if(!in_array($el->status, ['published']))
-                            <form method="POST" action="{{ route('admin.elections.transition', $el) }}" style="display:inline;" onsubmit="return confirm('Advance election status?');">
-                                @csrf
-                                <button type="submit" class="btn-gold" style="white-space:nowrap;padding:4px 10px;font-size:0.75rem;">
-                                    <i class="bi bi-arrow-right-circle"></i> {{ $transitionLabels[$el->status] ?? 'Advance' }}
-                                </button>
-                            </form>
-                            @endif
+        <div class="elections-filter-toolbar" role="search">
+            <label class="elections-search-box" for="electionSearch">
+                <i class="bi bi-search" aria-hidden="true"></i>
+                <input type="search" id="electionSearch" placeholder="Search by title or block…" autocomplete="off">
+            </label>
+            <label class="elections-filter-field" for="electionStatusFilter">
+                <span>Status</span>
+                <select id="electionStatusFilter" class="form-control">
+                    <option value="">All statuses</option>
+                    <option value="draft">Draft</option>
+                    <option value="configured">Configured</option>
+                    <option value="open">Open</option>
+                    <option value="closed">Closed</option>
+                    <option value="published">Published</option>
+                </select>
+            </label>
+            <label class="elections-filter-field" for="electionScopeFilter">
+                <span>Scope</span>
+                <select id="electionScopeFilter" class="form-control">
+                    <option value="">All scopes</option>
+                    <option value="all_cics">All CICS</option>
+                    <option value="block">Block election</option>
+                </select>
+            </label>
+        </div>
 
-                            @if(in_array($el->status, ['draft', 'configured']))
-                            <form method="POST" action="{{ route('admin.elections.destroy', $el) }}" style="display:inline;" onsubmit="return confirm('Delete election?');">
-                                @csrf
-                                @method('DELETE')
-                                <button type="submit" class="btn-sm-icon danger" title="Delete"><i class="bi bi-trash"></i></button>
-                            </form>
+        <div class="elections-table-viewport" tabindex="0" aria-label="Election list; scroll within this area to see more elections">
+            <table class="elections-table">
+                <thead>
+                    <tr>
+                        <th scope="col">Election</th>
+                        <th scope="col">Scope</th>
+                        <th scope="col">Voting period</th>
+                        <th scope="col">Status</th>
+                        <th scope="col" class="elections-actions-heading">Actions</th>
+                    </tr>
+                </thead>
+                <tbody id="electionsTableBody">
+                @forelse($elections as $el)
+                    @php
+                        $statusClasses = ['draft'=>'is-draft','configured'=>'is-configured','open'=>'is-open','closed'=>'is-closed','published'=>'is-published'];
+                        $statusClass = $statusClasses[$el->status] ?? 'is-draft';
+                        $transitionLabels = ['draft'=>'Finish setup','configured'=>'Open voting','open'=>'Close voting','closed'=>'Publish results'];
+                        $scopeKey = $el->scope === 'all_cics' ? 'all_cics' : 'block';
+                    @endphp
+                    <tr class="elections-data-row" data-title="{{ strtolower($el->title) }}" data-scope="{{ $scopeKey }}" data-status="{{ $el->status }}">
+                        <td>
+                            <div class="elections-title-cell">
+                                <span class="elections-row-icon"><i class="bi bi-card-checklist" aria-hidden="true"></i></span>
+                                <div><strong>{{ $el->title }}</strong><small>Election #{{ $el->id }}</small></div>
+                            </div>
+                        </td>
+                        <td>
+                            <span class="elections-scope-name">{{ $el->scopeLabel() }}</span>
+                            @if($el->block)
+                                <small class="elections-scope-detail">{{ $el->block->yearLabel() }} · Sem {{ $el->block->semester }}@if($el->block->track) · {{ $el->block->majorName() }}@endif</small>
                             @endif
-                        </div>
-                    </td>
-                </tr>
-            @empty
-                <tr><td colspan="7" style="text-align:center;color:var(--text-muted);padding:32px;">No elections found.</td></tr>
-            @endforelse
-            </tbody>
-        </table>
-    </div>
+                        </td>
+                        <td>
+                            <div class="elections-date-cell"><span><i class="bi bi-calendar-event" aria-hidden="true"></i> {{ $el->starts_at?->format('M d, Y') ?? 'Not set' }}</span><small>{{ $el->starts_at?->format('h:i A') ?? '—' }} <span aria-hidden="true">→</span> {{ $el->ends_at?->format('M d, Y') ?? 'Not set' }} · {{ $el->ends_at?->format('h:i A') ?? '—' }}</small></div>
+                        </td>
+                        <td><span class="elections-status-badge {{ $statusClass }}"><span aria-hidden="true"></span>{{ ucfirst($el->status) }}</span></td>
+                        <td>
+                            <div class="elections-row-actions">
+                                <a href="{{ route('admin.positions.index', $el) }}" class="elections-action-link" title="Manage positions" aria-label="Manage positions for {{ $el->title }}"><i class="bi bi-diagram-3" aria-hidden="true"></i><span>Positions</span></a>
+                                <a href="{{ route('admin.candidates.index', $el) }}" class="elections-action-link" title="Manage candidates" aria-label="Manage candidates for {{ $el->title }}"><i class="bi bi-people" aria-hidden="true"></i><span>Candidates</span></a>
+                                @if(in_array($el->status, ['closed', 'published']))
+                                    <a href="{{ route('admin.results.show', $el) }}" class="elections-action-link is-results" title="View results" aria-label="View results for {{ $el->title }}"><i class="bi bi-bar-chart-line" aria-hidden="true"></i><span>Results</span></a>
+                                @endif
+                                @if($el->status !== 'published')
+                                    <form method="POST" action="{{ route('admin.elections.transition', $el) }}" data-confirm-title="Advance election?" data-confirm-message="{{ 'Advance '.$el->title.' to the next stage?' }}" data-confirm-accept="Advance" data-confirm-variant="warning">
+                                        @csrf
+                                        <button type="submit" class="elections-transition-button"><i class="bi bi-arrow-right-circle" aria-hidden="true"></i> {{ $transitionLabels[$el->status] ?? 'Advance' }}</button>
+                                    </form>
+                                @endif
+                                @if(in_array($el->status, ['draft', 'configured']))
+                                    <form method="POST" action="{{ route('admin.elections.destroy', $el) }}" data-confirm-title="Delete election?" data-confirm-message="{{ 'Delete '.$el->title.'? This action cannot be undone.' }}" data-confirm-accept="Delete election" data-confirm-variant="danger" data-confirm-eyebrow="Permanent action">
+                                        @csrf
+                                        @method('DELETE')
+                                        <button type="submit" class="elections-delete-button" aria-label="Delete {{ $el->title }}" title="Delete election"><i class="bi bi-trash3" aria-hidden="true"></i></button>
+                                    </form>
+                                @endif
+                            </div>
+                        </td>
+                    </tr>
+                @empty
+                    <tr><td colspan="5" class="elections-empty-state"><span><i class="bi bi-calendar2-x" aria-hidden="true"></i></span><strong>No elections yet</strong><small>Create a draft above to start setting up an election.</small></td></tr>
+                @endforelse
+                    <tr id="electionsNoMatches" hidden><td colspan="5" class="elections-empty-state"><span><i class="bi bi-search" aria-hidden="true"></i></span><strong>No matching elections</strong><small>Try changing or clearing your search and filters.</small></td></tr>
+                </tbody>
+            </table>
+        </div>
+        <div class="elections-workflow-note"><i class="bi bi-info-circle" aria-hidden="true"></i><span><strong>Workflow:</strong> Complete positions and active candidates while the election is a draft, finish setup, then open voting for the scheduled period. Results are available after voting closes.</span></div>
+    </section>
 </div>
 
 @push('scripts')
 <script>
-    const electionScope = document.getElementById('electionScope');
-    const electionBlockField = document.getElementById('electionBlockField');
-    const electionBlock = document.getElementById('electionBlock');
+    (() => {
+        const scope = document.getElementById('electionScope');
+        const blockField = document.getElementById('electionBlockField');
+        const block = document.getElementById('electionBlock');
+        const search = document.getElementById('electionSearch');
+        const statusFilter = document.getElementById('electionStatusFilter');
+        const scopeFilter = document.getElementById('electionScopeFilter');
+        const rows = [...document.querySelectorAll('.elections-data-row')];
+        const visibleCount = document.getElementById('electionsVisibleCount');
+        const noMatches = document.getElementById('electionsNoMatches');
 
-    function updateElectionScope() {
-        const isBlockElection = electionScope.value === 'block';
-        electionBlockField.style.display = isBlockElection ? '' : 'none';
-        electionBlock.required = isBlockElection;
-        if (!isBlockElection) {
-            electionBlock.value = '';
+        function updateElectionScope() {
+            if (!scope || !blockField || !block) return;
+            const isBlockElection = scope.value === 'block';
+            blockField.hidden = !isBlockElection;
+            block.required = isBlockElection;
+            if (!isBlockElection) block.value = '';
         }
-    }
 
-    electionScope.addEventListener('change', updateElectionScope);
-    updateElectionScope();
+        function filterElections() {
+            const query = (search?.value || '').trim().toLocaleLowerCase();
+            let visible = 0;
+            rows.forEach((row) => {
+                const matchesText = `${row.dataset.title || ''} ${row.innerText}`.toLocaleLowerCase().includes(query);
+                const matchesStatus = !statusFilter?.value || row.dataset.status === statusFilter.value;
+                const matchesScope = !scopeFilter?.value || row.dataset.scope === scopeFilter.value;
+                const show = matchesText && matchesStatus && matchesScope;
+                row.hidden = !show;
+                if (show) visible++;
+            });
+            if (visibleCount) visibleCount.textContent = visible;
+            if (noMatches) noMatches.hidden = visible !== 0 || rows.length === 0;
+        }
+
+        scope?.addEventListener('change', updateElectionScope);
+        search?.addEventListener('input', filterElections);
+        statusFilter?.addEventListener('change', filterElections);
+        scopeFilter?.addEventListener('change', filterElections);
+        updateElectionScope();
+        filterElections();
+    })();
 </script>
 @endpush
 </x-layouts.app>

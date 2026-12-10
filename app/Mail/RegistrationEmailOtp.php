@@ -18,7 +18,7 @@ class RegistrationEmailOtp extends Mailable
     public function envelope(): Envelope
     {
         return new Envelope(
-            from: new Address(config('mail.evoting.from_address'), config('mail.from.name')),
+            from: new Address(config('mail.evoting.from_address'), 'CICS E-Voting System'),
             subject: 'Verify your E-VOTING email',
         );
     }

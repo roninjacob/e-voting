@@ -54,6 +54,7 @@ class EmailOtpRegistrationTest extends TestCase
 
         $this->post(route('register.store'), [
             'name' => 'Verified Student',
+            'student_id' => '2474066',
             'email' => $email,
             'year_level' => 2,
             'semester' => 2,
@@ -95,6 +96,7 @@ class EmailOtpRegistrationTest extends TestCase
             ->assertSessionHasErrors('otp');
 
         $user = User::query()->where('email', $email)->firstOrFail();
+        $this->assertSame('24-74066', $user->student_id);
         $this->assertSame($block->id, $user->block_id);
         $this->assertNotNull($user->email_verified_at);
         $this->assertFalse($user->is_verified);
@@ -114,6 +116,7 @@ class EmailOtpRegistrationTest extends TestCase
 
         $this->post(route('register.store'), [
             'name' => 'Expired Student',
+            'student_id' => '23-10002',
             'email' => $email,
             'year_level' => 1,
             'semester' => 1,
@@ -145,6 +148,7 @@ class EmailOtpRegistrationTest extends TestCase
 
         $this->post(route('register.store'), [
             'name' => 'Existing Student',
+            'student_id' => '23-10003',
             'email' => 'existing@g.batstate-u.edu.ph',
             'year_level' => 1,
             'semester' => 1,
@@ -153,6 +157,103 @@ class EmailOtpRegistrationTest extends TestCase
             'password_confirmation' => 'password123',
         ])
             ->assertSessionHasErrors('email');
+
+        Mail::assertNothingSent();
+    }
+
+    public function test_non_batstate_email_cannot_register_or_request_an_otp(): void
+    {
+        Mail::fake();
+        $this->seed(BlockSeeder::class);
+        $block = Block::query()->where(['year_level' => 1, 'semester' => 1, 'track' => null])->firstOrFail();
+
+        $this->post(route('register.store'), [
+            'name' => 'Outside Student',
+            'student_id' => '23-10004',
+            'email' => 'student@gmail.com',
+            'year_level' => 1,
+            'semester' => 1,
+            'block_id' => $block->id,
+            'password' => 'password123',
+            'password_confirmation' => 'password123',
+        ])->assertSessionHasErrors('email');
+
+        $this->assertDatabaseMissing('users', ['email' => 'student@gmail.com']);
+        Mail::assertNothingSent();
+    }
+
+    public function test_registration_reports_email_delivery_failure_and_does_not_claim_code_was_sent(): void
+    {
+        $this->seed(BlockSeeder::class);
+        $block = Block::query()->where(['year_level' => 1, 'semester' => 1, 'track' => null])->firstOrFail();
+        $email = 'smtp-failure@g.batstate-u.edu.ph';
+
+        Mail::shouldReceive('mailer')
+            ->once()
+            ->andThrow(new \RuntimeException('SMTP connection failed.'));
+
+        $this->post(route('register.store'), [
+            'name' => 'SMTP Failure Student',
+            'student_id' => '23-10005',
+            'email' => $email,
+            'year_level' => 1,
+            'semester' => 1,
+            'block_id' => $block->id,
+            'password' => 'password123',
+            'password_confirmation' => 'password123',
+        ])
+            ->assertRedirect(route('register'))
+            ->assertSessionHasErrors('email');
+
+        $this->assertDatabaseMissing('users', ['email' => $email]);
+        $this->assertFalse(Cache::has('registration-email-otp:'.hash('sha256', $email)));
+    }
+
+    public function test_student_id_must_be_seven_digits_and_unique(): void
+    {
+        $this->seed(BlockSeeder::class);
+        Mail::fake();
+        $block = Block::query()->where(['year_level' => 1, 'semester' => 1, 'track' => null])->firstOrFail();
+        User::factory()->create(['student_id' => '24-74066']);
+
+        $validDetails = [
+            'name' => 'SR Code Student',
+            'email' => 'sr-code-student@g.batstate-u.edu.ph',
+            'year_level' => 1,
+            'semester' => 1,
+            'block_id' => $block->id,
+            'password' => 'password123',
+            'password_confirmation' => 'password123',
+        ];
+
+        $this->post(route('register.store'), [...$validDetails, 'student_id' => '247406'])
+            ->assertSessionHasErrors('student_id');
+
+        $this->post(route('register.store'), [...$validDetails, 'student_id' => '24-74066'])
+            ->assertSessionHasErrors('student_id');
+
+        Mail::assertNothingSent();
+    }
+
+    public function test_registration_password_must_be_between_eight_and_twelve_characters(): void
+    {
+        $this->seed(BlockSeeder::class);
+        Mail::fake();
+        $block = Block::query()->where(['year_level' => 1, 'semester' => 1, 'track' => null])->firstOrFail();
+        $details = [
+            'name' => 'Password Limit Student',
+            'student_id' => '23-10006',
+            'email' => 'password-limit@g.batstate-u.edu.ph',
+            'year_level' => 1,
+            'semester' => 1,
+            'block_id' => $block->id,
+        ];
+
+        $this->post(route('register.store'), [...$details, 'password' => 'short77', 'password_confirmation' => 'short77'])
+            ->assertSessionHasErrors('password');
+
+        $this->post(route('register.store'), [...$details, 'password' => 'too-long-password', 'password_confirmation' => 'too-long-password'])
+            ->assertSessionHasErrors('password');
 
         Mail::assertNothingSent();
     }

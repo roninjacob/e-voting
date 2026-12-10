@@ -23,7 +23,7 @@ class SubmitBallotRequest extends FormRequest
     public function rules(): array
     {
         return [
-            'selections' => ['required', 'array', 'min:1'],
+            'selections' => ['sometimes', 'array'],
             'selections.*' => ['array'],
             'selections.*.*' => ['integer', 'distinct'],
         ];

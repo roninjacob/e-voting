@@ -22,10 +22,24 @@ class Election extends Model
 
     public function isEligible(User $user): bool
     {
-        return $user->role === 'voter'
-            && $user->is_active
-            && $user->is_verified
-            && ($this->isAllCics() || $user->block_id === $this->block_id);
+        if ($user->role !== 'voter'
+            || ! $user->is_active
+            || ! $user->is_verified
+            || ! $user->email_verified_at
+            || ! $user->block_id) {
+            return false;
+        }
+
+        $isCicsBlock = $user->block()->where('program', 'BSIT')->exists();
+
+        if (! $isCicsBlock || (! $this->isAllCics() && (int) $this->block_id !== (int) $user->block_id)) {
+            return false;
+        }
+
+        return $this->eligibilities()
+            ->where('voter_id', $user->id)
+            ->where('block_id', $user->block_id)
+            ->exists();
     }
 
     public function isOpenForVoting(): bool
@@ -78,5 +92,10 @@ class Election extends Model
     public function resultSnapshots(): HasMany
     {
         return $this->hasMany(ElectionResultSnapshot::class);
+    }
+
+    public function eligibilities(): HasMany
+    {
+        return $this->hasMany(ElectionEligibility::class);
     }
 }

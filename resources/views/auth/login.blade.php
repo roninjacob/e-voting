@@ -1,27 +1,21 @@
 @extends('layouts.portal')
 
 @section('content')
-<main class="portal-main">
+<main class="portal-main portal-login-main">
     @include('components.login_intro')
     <section class="login-card portal-card" aria-labelledby="login-heading">
-
-        <!-- Tab Toggle -->
-        <nav class="portal-tabs" aria-label="Choose your account type">
-            <a href="{{ route('login') }}" class="active" aria-current="page">
-                <i class="bi bi-person-fill me-1"></i>Student
-            </a>
-            <a href="{{ route('admin.login') }}">
-                <i class="bi bi-shield-lock me-1"></i>Admin
-            </a>
-        </nav>
-
-        <!-- Logo / Heading -->
         <div class="portal-card-heading">
             <div class="portal-account-icon" aria-hidden="true"><i class="bi bi-person"></i></div>
-            <span class="portal-card-kicker">STUDENT ACCESS</span>
-            <h2 id="login-heading">Your voice starts here.</h2>
-            <p>Sign in with your BatStateU GSuite account.</p>
+            <span class="portal-card-kicker">SECURE ACCOUNT ACCESS</span>
+            <h2 id="login-heading">Welcome back.</h2>
+            <p>Use your account email. We’ll open the right workspace automatically.</p>
         </div>
+
+        @if (session('status'))
+        <div class="portal-success" role="status">
+            <i class="bi bi-check-circle me-1" aria-hidden="true"></i>{{ session('status') }}
+        </div>
+        @endif
 
         @if ($errors->any())
         <div class="portal-error" role="alert">
@@ -29,40 +23,21 @@
         </div>
         @endif
 
-        <!-- Quick Fill Credentials Box -->
-        <div style="background: rgba(212, 175, 55, 0.08); border: 1px dashed var(--gold); border-radius: 8px; padding: 12px 16px; margin-bottom: 20px; font-size: 0.85rem; color: var(--text-main);">
-            <div class="d-flex justify-content-between align-items-center mb-1">
-                <span><strong><i class="bi bi-info-circle text-warning me-1"></i> Demo Student Account</strong></span>
-                <button type="button" onclick="fillStudentCreds()" class="btn btn-sm" style="background: var(--gold); color: #111; font-weight: 600; font-size: 0.75rem; padding: 2px 8px; border-radius: 4px; border: none;">Auto-Fill</button>
-            </div>
-            <div style="color: var(--text-muted); font-size: 0.8rem; line-height: 1.4;">
-                Email: <code style="color: var(--gold);">23-01041@g.batstate-u.edu.ph</code><br>
-                Password: <code style="color: var(--gold);">password123</code>
-            </div>
-        </div>
-
-        <script>
-        function fillStudentCreds() {
-            document.getElementById('emailField').value = '23-01041@g.batstate-u.edu.ph';
-            document.getElementById('pwdField').value = 'password123';
-        }
-        </script>
-
         <form method="POST" action="{{ route('login.store') }}">
             @csrf
 
             <div class="mb-3">
-                <label class="form-label-dark" for="emailField">GSuite email</label>
+                    <label class="form-label-dark" for="emailField">Account email</label>
                 <div style="position:relative;">
                     <i class="bi bi-envelope" style="position:absolute;left:12px;top:50%;transform:translateY(-50%);color:var(--text-muted);"></i>
-                    <input type="email" name="email" id="emailField" class="form-control-dark" autocomplete="username"
+                    <input type="email" name="email" id="emailField" class="form-control-dark" autocomplete="username" aria-describedby="loginEmailFormat"
                            style="padding-left:36px;"
                            value="{{ old('email') }}"
-                           placeholder="23-01041@g.batstate-u.edu.ph"
+                           placeholder="Your student or admin email"
                            required autofocus>
                 </div>
-                <div style="font-size:.7rem;color:var(--text-muted);margin-top:4px;">
-                    Format: <code style="color:var(--gold);">YY-NNNNN@g.batstate-u.edu.ph</code>
+                <div id="loginEmailFormat" style="font-size:.7rem;color:var(--text-muted);margin-top:4px;">
+                    A dash appears after the first 2 digits. Admin emails are accepted as entered.
                 </div>
             </div>
 
@@ -80,8 +55,9 @@
                 </div>
             </div>
 
-            <div class="text-end mb-4">
-                <span class="small" style="color:var(--text-muted);">Forgot your password? Contact your election administrator.</span>
+            <div class="login-help-row">
+                <a href="{{ route('password.request') }}" class="portal-link"><i class="bi bi-key" aria-hidden="true"></i> Forgot your password?</a>
+                <span>We will email you a one-time verification code.</span>
             </div>
 
             <button type="submit" class="portal-submit">
@@ -90,13 +66,37 @@
         </form>
 
         <div class="portal-card-note">
-            <span>New to the community? </span>
-            <a href="{{ route('register') }}" class="portal-link">
-                Create Account
-            </a>
+            <span>New to the CICS community? </span>
+            <a href="{{ route('register') }}" class="portal-link">Create Account</a>
         </div>
 
     </section>
 </main>
+<script>
+const studentLoginEmail = document.getElementById('emailField');
+
+function formatStudentLoginEmail(value, showTrailingDash = false) {
+    const atIndex = value.indexOf('@');
+    const numberPart = atIndex === -1 ? value : value.slice(0, atIndex);
+    const suffix = atIndex === -1 ? '' : value.slice(atIndex);
+    if (!/^\d{0,2}-?\d{0,5}$/.test(numberPart)) return value;
+
+    const digits = numberPart.replace('-', '');
+    const formatted = digits.length > 2 || (digits.length === 2 && showTrailingDash)
+        ? `${digits.slice(0, 2)}-${digits.slice(2)}`
+        : digits;
+
+    return formatted + suffix;
+}
+
+if (studentLoginEmail) {
+    studentLoginEmail.addEventListener('input', (event) => {
+        const numberPart = studentLoginEmail.value.split('@')[0];
+        const digits = numberPart.replace(/\D/g, '');
+        const showTrailingDash = digits.length === 2 && (event.inputType || '').startsWith('insert');
+        studentLoginEmail.value = formatStudentLoginEmail(studentLoginEmail.value, showTrailingDash);
+    });
+}
+</script>
 @include('components.portal_footer')
 @endsection

@@ -25,7 +25,12 @@ class StoreElectionRequest extends FormRequest
     {
         return [
             'scope' => ['required', Rule::in(['block', 'all_cics'])],
-            'block_id' => ['nullable', 'required_if:scope,block', 'prohibited_if:scope,all_cics', 'exists:blocks,id'],
+            'block_id' => [
+                'nullable',
+                'required_if:scope,block',
+                'prohibited_if:scope,all_cics',
+                Rule::exists('blocks', 'id')->where(fn ($query) => $query->where('program', 'BSIT')),
+            ],
             'title' => ['required', 'string', 'max:200'],
             'description' => ['nullable', 'string'],
             'starts_at' => ['required', 'date'],

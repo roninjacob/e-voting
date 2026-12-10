@@ -7,6 +7,7 @@ use App\Http\Requests\RegisterVoterRequest;
 use App\Mail\RegistrationEmailOtp;
 use App\Models\Block;
 use App\Models\User;
+use App\Services\InAppNotificationService;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Cache;
@@ -14,12 +15,13 @@ use Illuminate\Support\Facades\Hash;
 use Illuminate\Support\Facades\Mail;
 use Illuminate\View\View;
 use RuntimeException;
+use Throwable;
 
 class RegisteredUserController extends Controller
 {
     public function create(): View
     {
-        return view('auth.register', ['blocks' => Block::query()->orderBy('year_level')->orderBy('section')->get()]);
+        return view('auth.register', ['blocks' => Block::query()->orderBy('year_level')->orderBy('semester')->orderByRaw("CASE WHEN track = 'BA' THEN 0 WHEN track = 'NT' THEN 1 ELSE 2 END")->orderBy('section')->get()]);
     }
 
     public function sendEmailOtp(Request $request): RedirectResponse
@@ -31,13 +33,21 @@ class RegisteredUserController extends Controller
         }
 
         $email = $registration['email'];
-        $this->issueEmailOtp($email);
+        try {
+            $this->issueEmailOtp($email);
+        } catch (Throwable $exception) {
+            report($exception);
+
+            return redirect()->route('register')->withErrors([
+                'email' => 'We could not send the verification code. Please try again later or contact the administrator.',
+            ]);
+        }
         $request->session()->put('registration_otp_email', $email);
 
         return redirect()->route('register')->with('otp_sent', 'A new 6-digit verification code was sent to your email. It expires in 10 minutes.');
     }
 
-    public function verifyEmailOtp(Request $request): RedirectResponse
+    public function verifyEmailOtp(Request $request, InAppNotificationService $notifications): RedirectResponse
     {
         $validated = $request->validate([
             'otp' => ['required', 'digits:6'],
@@ -62,8 +72,23 @@ class RegisteredUserController extends Controller
             return redirect()->route('register')->withErrors(['email' => 'This email is already registered.']);
         }
 
-        User::create([
+        $studentId = $registration['student_id'] ?? null;
+
+        if (! is_string($studentId) || preg_match('/^\d{2}-\d{5}$/', $studentId) !== 1) {
+            $this->resetPendingRegistration($request);
+
+            return redirect()->route('register')->withErrors(['student_id' => 'Enter your 7-digit SR code again.']);
+        }
+
+        if (User::query()->where('student_id', $studentId)->exists()) {
+            $this->resetPendingRegistration($request);
+
+            return redirect()->route('register')->withErrors(['student_id' => 'This SR code is already registered.']);
+        }
+
+        $student = User::create([
             'name' => $registration['name'],
+            'student_id' => $studentId,
             'email' => $email,
             'block_id' => $registration['block_id'],
             'password' => $registration['password'],
@@ -71,6 +96,14 @@ class RegisteredUserController extends Controller
             'is_verified' => false,
             'email_verified_at' => now(),
         ]);
+        $blockName = $student->block()->value('section');
+        $notifications->notifyManagers(
+            'student_registration',
+            'Student registration needs review',
+            $student->name.' registered'.($blockName ? ' in BSIT '.$blockName : '').' and is waiting for account approval.',
+            route('admin.students.index', [], false),
+            relatedUserId: $student->id,
+        );
         Cache::forget($cacheKey);
         $request->session()->forget(['registration_pending', 'registration_otp_email']);
 
@@ -95,9 +128,18 @@ class RegisteredUserController extends Controller
         }
 
         $request->session()->forget(['registration_pending', 'registration_otp_email']);
-        $this->issueEmailOtp($email);
+        try {
+            $this->issueEmailOtp($email);
+        } catch (Throwable $exception) {
+            report($exception);
+
+            return redirect()->route('register')->withErrors([
+                'email' => 'We could not send the verification code. Please try again later or contact the administrator.',
+            ]);
+        }
         $request->session()->put('registration_pending', [
             'name' => $validated['name'],
+            'student_id' => $validated['student_id'],
             'email' => $email,
             'block_id' => $validated['block_id'],
             'password' => Hash::make($validated['password']),
@@ -120,9 +162,15 @@ class RegisteredUserController extends Controller
             throw new RuntimeException('Unable to store the registration email verification code.');
         }
 
-        Mail::mailer('evoting')
-            ->to($email)
-            ->send(new RegistrationEmailOtp($code));
+        try {
+            Mail::mailer('evoting')
+                ->to($email)
+                ->send(new RegistrationEmailOtp($code));
+        } catch (Throwable $exception) {
+            Cache::forget($this->emailOtpCacheKey($email));
+
+            throw $exception;
+        }
     }
 
     private function resetPendingRegistration(Request $request): void

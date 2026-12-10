@@ -14,17 +14,22 @@ class BlockRegistrationTest extends TestCase
 {
     use RefreshDatabase;
 
-    public function test_database_seeder_creates_eight_blocks_per_year_major_and_semester(): void
+    public function test_database_seeder_creates_only_the_configured_five_blocks_per_year_major_and_semester(): void
     {
         $this->seed();
 
-        foreach (range(1, 4) as $yearLevel) {
-            $tracks = $yearLevel < 3 ? [null] : ['BA', 'NT'];
+        $tracksByYearAndSemester = [
+            1 => [1 => [null], 2 => [null]],
+            2 => [1 => [null], 2 => [null]],
+            3 => [1 => ['NT', 'BA'], 2 => ['NT', 'BA'], 3 => ['NT', 'BA']],
+            4 => [1 => ['NT', 'BA'], 2 => ['BA']],
+        ];
 
-            foreach (range(1, 2) as $semester) {
+        foreach ($tracksByYearAndSemester as $yearLevel => $semesters) {
+            foreach ($semesters as $semester => $tracks) {
                 foreach ($tracks as $track) {
                     $this->assertSame(
-                        8,
+                        5,
                         Block::query()
                             ->where('year_level', $yearLevel)
                             ->where('semester', $semester)
@@ -35,11 +40,11 @@ class BlockRegistrationTest extends TestCase
             }
         }
 
-        $this->assertDatabaseCount('blocks', 96);
+        $this->assertDatabaseCount('blocks', 65);
 
         $this->seed();
 
-        $this->assertDatabaseCount('blocks', 96);
+        $this->assertDatabaseCount('blocks', 65);
     }
 
     public function test_registration_lists_major_names_and_keeps_first_and_second_year_blocks_untracked(): void
@@ -50,14 +55,20 @@ class BlockRegistrationTest extends TestCase
             ->assertOk()
             ->assertSee('Business Analytics')
             ->assertSee('Network Technology')
-            ->assertDontSee('name="student_id"', false)
-            ->assertSee('Block 1')
-            ->assertSee('Block 8')
-            ->assertSee('Block 1 — Business Analytics')
+            ->assertSee('name="student_id"', false)
+            ->assertSee('inputmode="numeric"', false)
+            ->assertSee('maxlength="12"', false)
+            ->assertSee('formatStudentCodePrefix', false)
+            ->assertSee('Use 8–12 characters.')
+            ->assertSee('Block 1101')
+            ->assertSee('Block 1105')
+            ->assertSee('Block 3101-BA')
+            ->assertSee('Block 3305-NT')
             ->assertSee('First Semester')
             ->assertSee('Second Semester')
             ->assertSee('data-semester="1"', false)
             ->assertSee('data-semester="2"', false)
+            ->assertSee('data-semester="3"', false)
             ->assertSee('data-year="1"', false)
             ->assertSee('data-year="2"', false)
             ->assertSee("yearSelect.addEventListener('change'", false)
@@ -79,6 +90,7 @@ class BlockRegistrationTest extends TestCase
 
         $this->completeRegistration([
             'name' => 'Student One',
+            'student_id' => '26-00001',
             'email' => $email,
             'year_level' => 2,
             'track' => null,
@@ -91,7 +103,7 @@ class BlockRegistrationTest extends TestCase
         $this->assertDatabaseHas('users', [
             'email' => $email,
             'block_id' => $block->id,
-            'student_id' => null,
+            'student_id' => '26-00001',
         ]);
     }
 
@@ -111,11 +123,13 @@ class BlockRegistrationTest extends TestCase
                     'semester' => 1,
                     'track' => $major,
                 ])->firstOrFail();
-                $email = sprintf('26-%05d@g.batstate-u.edu.ph', $yearLevel * 100 + ($major === 'BA' ? 1 : 2));
+                $studentId = sprintf('26-%05d', $yearLevel * 100 + ($major === 'BA' ? 1 : 2));
+                $email = $studentId.'@g.batstate-u.edu.ph';
                 $verificationCount++;
 
                 $this->completeRegistration([
                     'name' => 'Student '.$email,
+                    'student_id' => $studentId,
                     'email' => $email,
                     'year_level' => $yearLevel,
                     'track' => $major,
@@ -128,10 +142,39 @@ class BlockRegistrationTest extends TestCase
                 $this->assertDatabaseHas('users', [
                     'email' => $email,
                     'block_id' => $block->id,
-                    'student_id' => null,
+                    'student_id' => $studentId,
                 ]);
             }
         }
+    }
+
+    public function test_registration_saves_a_third_year_trimester_block(): void
+    {
+        $this->seed(BlockSeeder::class);
+        $block = Block::query()->where([
+            'year_level' => 3,
+            'semester' => 3,
+            'track' => 'NT',
+            'section' => '3305',
+        ])->firstOrFail();
+
+        $this->completeRegistration([
+            'name' => 'Trimester Student',
+            'student_id' => '26-33005',
+            'email' => 'trimester@g.batstate-u.edu.ph',
+            'year_level' => 3,
+            'track' => 'NT',
+            'semester' => 3,
+            'block_id' => $block->id,
+            'password' => 'password123',
+            'password_confirmation' => 'password123',
+        ]);
+
+        $this->assertDatabaseHas('users', [
+            'email' => 'trimester@g.batstate-u.edu.ph',
+            'student_id' => '26-33005',
+            'block_id' => $block->id,
+        ]);
     }
 
     public function test_registration_rejects_a_block_from_another_semester_or_major(): void
@@ -146,6 +189,7 @@ class BlockRegistrationTest extends TestCase
 
         $this->from(route('register'))->post(route('register.store'), [
             'name' => 'Student Three',
+            'student_id' => '26-00003',
             'email' => $email,
             'year_level' => 3,
             'track' => 'NT',
@@ -173,13 +217,13 @@ class BlockRegistrationTest extends TestCase
             'password' => 'password123',
             'password_confirmation' => 'password123',
         ])->assertRedirect(route('register'))
-            ->assertSessionHasErrors('block_id');
+            ->assertSessionHasErrors('semester');
 
         $this->get(route('register'))
             ->assertOk()
             ->assertSee('value="4" selected', false)
             ->assertSee('id="selectedTrack" value="NT"', false)
-            ->assertSee('value="2" selected>Second Semester', false)
+            ->assertDontSee('value="2" data-semester="2" selected', false)
             ->assertSee('const yearLevel = 4;', false);
     }
 

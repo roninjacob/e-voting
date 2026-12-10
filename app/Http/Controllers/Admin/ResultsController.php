@@ -5,10 +5,12 @@ namespace App\Http\Controllers\Admin;
 use App\Http\Controllers\Controller;
 use App\Models\AuditLog;
 use App\Models\Election;
-use App\Models\User;
+use App\Services\ElectionResultsPdfService;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Str;
 use Illuminate\View\View;
+use Symfony\Component\HttpFoundation\Response;
 
 class ResultsController extends Controller
 {
@@ -23,12 +25,7 @@ class ResultsController extends Controller
     {
         abort_unless(in_array($election->status, ['closed', 'published'], true), 404);
 
-        $eligibleVoters = User::query()
-            ->where('role', 'voter')
-            ->where('is_verified', true)
-            ->where('is_active', true)
-            ->when(! $election->isAllCics(), fn ($query) => $query->where('block_id', $election->block_id))
-            ->count();
+        $eligibleVoters = $election->eligibilities()->count();
         $receiptCount = $election->voteReceipts()->count();
 
         AuditLog::create([
@@ -58,6 +55,8 @@ class ResultsController extends Controller
                 ->map(fn ($candidate): object => (object) [
                     'candidate_id' => $candidate->id,
                     'name' => $candidate->full_name,
+                    'party' => $candidate->party,
+                    'photo_path' => $candidate->photo_path,
                     'is_active' => $candidate->is_active,
                     'votes' => (int) ($voteCounts[$candidate->id] ?? 0),
                 ])
@@ -95,6 +94,28 @@ class ResultsController extends Controller
             'positionStats' => $positionStats,
             'reconciliation' => $reconciliation,
             'receiptCount' => $receiptCount,
+        ]);
+    }
+
+    public function export(Request $request, Election $election, ElectionResultsPdfService $pdf): Response
+    {
+        abort_unless(in_array($election->status, ['closed', 'published'], true), 404);
+
+        AuditLog::create([
+            'actor_id' => $request->user()?->id,
+            'actor_role' => $request->user()?->role,
+            'election_id' => $election->id,
+            'action' => 'results_exported',
+            'metadata' => ['format' => 'pdf'],
+            'ip_address' => $request->ip(),
+        ]);
+
+        $filename = 'cics-results-'.(Str::slug($election->title) ?: 'election').'.pdf';
+
+        return response($pdf->render($election), 200, [
+            'Content-Type' => 'application/pdf',
+            'Content-Disposition' => 'attachment; filename="'.$filename.'"',
+            'Cache-Control' => 'private, no-store',
         ]);
     }
 }

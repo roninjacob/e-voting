@@ -28,6 +28,17 @@ class Block extends Model
         };
     }
 
+    public function yearLabel(): string
+    {
+        return match ($this->year_level) {
+            1 => '1st Year',
+            2 => '2nd Year',
+            3 => '3rd Year',
+            4 => '4th Year',
+            default => 'Year '.$this->year_level,
+        };
+    }
+
     public function elections(): HasMany
     {
         return $this->hasMany(Election::class);
@@ -36,5 +47,10 @@ class Block extends Model
     public function users(): HasMany
     {
         return $this->hasMany(User::class);
+    }
+
+    public function electionEligibilities(): HasMany
+    {
+        return $this->hasMany(ElectionEligibility::class);
     }
 }

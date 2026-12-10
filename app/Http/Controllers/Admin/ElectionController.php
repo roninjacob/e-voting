@@ -7,8 +7,11 @@ use App\Http\Requests\StoreElectionRequest;
 use App\Models\AuditLog;
 use App\Models\Block;
 use App\Models\Election;
+use App\Models\ElectionEligibility;
 use App\Models\ElectionResultSnapshot;
 use App\Models\ElectionStatusLog;
+use App\Models\User;
+use App\Services\InAppNotificationService;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
@@ -18,7 +21,10 @@ class ElectionController extends Controller
 {
     public function index(): View
     {
-        return view('admin.elections', ['elections' => Election::query()->with('block')->latest()->get(), 'blocks' => Block::query()->orderBy('year_level')->orderBy('section')->get()]);
+        return view('admin.elections', [
+            'elections' => Election::query()->with('block')->latest()->get(),
+            'blocks' => Block::query()->where('program', 'BSIT')->orderBy('year_level')->orderBy('semester')->orderByRaw("CASE WHEN track = 'BA' THEN 0 WHEN track = 'NT' THEN 1 ELSE 2 END")->orderBy('section')->get(),
+        ]);
     }
 
     public function store(StoreElectionRequest $request): RedirectResponse
@@ -53,21 +59,107 @@ class ElectionController extends Controller
         return back()->with('status', 'Election deleted.');
     }
 
-    public function transition(Request $request, Election $election): RedirectResponse
+    public function transition(Request $request, Election $election, InAppNotificationService $notifications): RedirectResponse
     {
         $next = ['draft' => 'configured', 'configured' => 'open', 'open' => 'closed', 'closed' => 'published'][$election->status] ?? null;
         abort_unless($next, 422, 'This election cannot be advanced.');
+        if ($next === 'configured') {
+            if (! $election->positions()->exists()) {
+                return back()->with('error', 'Add at least one position before finishing setup.');
+            }
+            if ($election->positions()->whereDoesntHave('candidates', fn ($query) => $query->where('is_active', true))->exists()) {
+                return back()->with('error', 'Add an active candidate for every position before finishing setup.');
+            }
+        }
         if ($next === 'open') {
             abort_unless($election->positions()->exists(), 422, 'Add at least one position before opening.');
             abort_unless(! $election->positions()->whereDoesntHave('candidates', fn ($query) => $query->where('is_active', true))->exists(), 422, 'Every position needs at least one active candidate before opening.');
+            abort_unless($election->isAllCics() || $election->block()->where('program', 'BSIT')->exists(), 422, 'Only CICS blocks may participate in elections.');
         }
-        DB::transaction(function () use ($election, $next, $request): void {
+        DB::transaction(function () use ($election, $next, $request, $notifications): void {
             $expectedStatus = $election->status;
             $election = Election::query()->lockForUpdate()->findOrFail($election->id);
             abort_unless($election->status === $expectedStatus, 422, 'Election status changed. Refresh and try again.');
             $from = $election->status;
+
+            if ($next === 'open') {
+                $eligibleVoters = User::query()
+                    ->where('role', 'voter')
+                    ->where('email', 'like', '%@g.batstate-u.edu.ph')
+                    ->whereNotNull('email_verified_at')
+                    ->where('is_verified', true)
+                    ->where('is_active', true)
+                    ->whereNotNull('block_id')
+                    ->whereHas('block', fn ($query) => $query->where('program', 'BSIT'))
+                    ->when(! $election->isAllCics(), fn ($query) => $query->where('block_id', $election->block_id))
+                    ->lockForUpdate()
+                    ->get(['id', 'block_id']);
+
+                abort_unless($eligibleVoters->isNotEmpty(), 422, 'No verified, active voters are eligible for this election.');
+
+                $now = now();
+                $eligibilityRows = $eligibleVoters->map(fn (User $voter): array => [
+                    'election_id' => $election->id,
+                    'voter_id' => $voter->id,
+                    'block_id' => $voter->block_id,
+                    'cached_at' => $now,
+                    'created_at' => $now,
+                    'updated_at' => $now,
+                ])->all();
+
+                foreach (array_chunk($eligibilityRows, 500) as $chunk) {
+                    ElectionEligibility::query()->insert($chunk);
+                }
+            }
+
             $election->update(['status' => $next]);
             ElectionStatusLog::create(['election_id' => $election->id, 'from_status' => $from, 'to_status' => $next, 'changed_by' => $request->user()->id]);
+
+            if ($next === 'open') {
+                $isLive = $election->starts_at->lte(now());
+                $startsAt = $election->starts_at->copy()->timezone(config('app.timezone'))->format('M j, Y g:i A');
+                $notifications->notifyEligibleStudents(
+                    $election,
+                    'election_scheduled',
+                    $isLive ? 'Voting is now open' : 'Election scheduled',
+                    $isLive
+                        ? 'Voting is now open for '.$election->title.'. Review the candidates and submit your ballot before the closing time.'
+                        : 'The election '.$election->title.' is scheduled to begin on '.$startsAt.'.',
+                    route('voter.elections', [], false),
+                );
+            } elseif ($next === 'closed') {
+                $notifications->notifyEligibleStudents(
+                    $election,
+                    'election_closed',
+                    'Voting has closed',
+                    'Voting has closed for '.$election->title.'. Results will appear after the election committee publishes them.',
+                    route('voter.elections', [], false),
+                );
+            } elseif ($next === 'published') {
+                $notifications->notifyEligibleStudents(
+                    $election,
+                    'results_published',
+                    'Election results are available',
+                    'The official results for '.$election->title.' have been published. View the final totals by position.',
+                    route('voter.results.show', $election, false),
+                );
+            }
+
+            $notificationType = match ($next) {
+                'open' => 'election_scheduled',
+                'closed' => 'election_closed',
+                'published' => 'results_published',
+                default => null,
+            };
+            if ($notificationType) {
+                $notifications->notifyManagers(
+                    $notificationType,
+                    'Election status updated',
+                    $election->title.' is now '.str_replace('_', ' ', $next).'.',
+                    $next === 'published' ? route('admin.results.show', $election, false) : route('admin.elections.index', [], false),
+                    $request->user()->id,
+                );
+            }
 
             if ($next === 'published') {
                 ElectionResultSnapshot::create([

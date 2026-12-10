@@ -54,6 +54,18 @@
             </div>
 
             <div class="mb-3">
+                <label class="form-label-dark" for="studentIdField">SR-code</label>
+                <div style="position:relative;">
+                    <i class="bi bi-card-text" style="position:absolute;left:12px;top:50%;transform:translateY(-50%);color:var(--text-muted);"></i>
+                    <input type="text" name="student_id" id="studentIdField" class="form-control-dark" inputmode="numeric" autocomplete="off"
+                           aria-describedby="studentIdHint" style="padding-left:36px;"
+                           value="{{ old('student_id') }}" placeholder="2474066" maxlength="8"
+                           pattern="[0-9]{2}-[0-9]{5}" required>
+                </div>
+                <p class="portal-field-hint" id="studentIdHint">Enter 7 digits. The dash is added automatically (example: 2474066 → 24-74066).</p>
+            </div>
+
+            <div class="mb-3">
                 <label class="form-label-dark" for="emailField">GSuite email</label>
                 <div style="position:relative;">
                     <i class="bi bi-envelope" style="position:absolute;left:12px;top:50%;transform:translateY(-50%);color:var(--text-muted);"></i>
@@ -63,7 +75,7 @@
                            placeholder="23-01041@g.batstate-u.edu.ph"
                            required>
                 </div>
-                <p class="portal-field-hint" id="emailHint">We’ll send a verification code after you submit your student details.</p>
+                <p class="portal-field-hint" id="emailHint">The dash is added after the first 2 digits of your student email code.</p>
             </div>
 
             <!-- Year level -->
@@ -74,7 +86,7 @@
                     <select name="year_level" id="yearSelect" class="form-control-dark" style="padding-left:36px;" required>
                         <option value="">— Select year level —</option>
                         @foreach (range(1, 4) as $yearLevel)
-                            <option value="{{ $yearLevel }}" {{ old('year_level') == $yearLevel ? 'selected' : '' }}>Year {{ $yearLevel }}</option>
+                            <option value="{{ $yearLevel }}" {{ old('year_level') == $yearLevel ? 'selected' : '' }}>{{ match ($yearLevel) { 1 => '1st Year', 2 => '2nd Year', 3 => '3rd Year', 4 => '4th Year' } }}</option>
                         @endforeach
                     </select>
                 </div>
@@ -101,8 +113,9 @@
                     <i class="bi bi-calendar3" style="position:absolute;left:12px;top:50%;transform:translateY(-50%);color:var(--text-muted);z-index:1;"></i>
                     <select name="semester" id="semesterSelect" class="form-control-dark" style="padding-left:36px;" required disabled>
                         <option value="">— Select semester —</option>
-                        <option value="1" {{ old('semester') == 1 ? 'selected' : '' }}>First Semester</option>
-                        <option value="2" {{ old('semester') == 2 ? 'selected' : '' }}>Second Semester</option>
+                        <option value="1" data-semester="1">First Semester</option>
+                        <option value="2" data-semester="2">Second Semester</option>
+                        <option value="3" data-semester="3">Trimester</option>
                     </select>
                 </div>
             </div>
@@ -114,21 +127,13 @@
                     <i class="bi bi-grid" style="position:absolute;left:12px;top:50%;transform:translateY(-50%);color:var(--text-muted);z-index:1;"></i>
                     <select name="block_id" id="blockSelect" class="form-control-dark" style="padding-left:36px;" required disabled>
                         <option value="">— Select your block —</option>
-                        @php
-                            $blockCounters = [];
-                        @endphp
                         @foreach ($blocks as $b)
-                            @php
-                                $key = $b->year_level . '-' . $b->semester . '-' . ($b->track ?? '');
-                                $blockCounters[$key] = ($blockCounters[$key] ?? 0) + 1;
-                                $blockNum = $blockCounters[$key];
-                            @endphp
                             <option value="{{ $b->id }}"
                                     data-year="{{ $b->year_level }}"
                                     data-semester="{{ $b->semester }}"
                                     data-track="{{ $b->track ?? '' }}"
                                     {{ old('block_id') == $b->id ? 'selected' : '' }}>
-                                Block {{ $blockNum }}@if ($b->track) — {{ $b->majorName() }}@endif
+                                BSIT {{ $b->section }}@if ($b->track) — {{ $b->majorName() }} ({{ $b->track }})@endif
                             </option>
                         @endforeach
                     </select>
@@ -142,14 +147,15 @@
                 <label class="form-label-dark" for="pwd1">Password</label>
                 <div style="position:relative;">
                     <i class="bi bi-lock" style="position:absolute;left:12px;top:50%;transform:translateY(-50%);color:var(--text-muted);"></i>
-                    <input type="password" name="password" id="pwd1" class="form-control-dark" autocomplete="new-password"
+                    <input type="password" name="password" id="pwd1" class="form-control-dark" autocomplete="new-password" aria-describedby="pwdLimitHint"
                            style="padding-left:36px;padding-right:40px;"
-                           placeholder="Minimum 8 characters" required minlength="8">
+                           placeholder="8–12 characters" required minlength="8" maxlength="12">
                     <button type="button" onclick="togglePwd('pwd1','eye1',this)" aria-label="Show password" aria-pressed="false"
                             style="position:absolute;right:10px;top:50%;transform:translateY(-50%);background:none;border:none;color:var(--text-muted);cursor:pointer;padding:0;">
                         <i class="bi bi-eye" id="eye1"></i>
                     </button>
                 </div>
+                <p class="portal-field-hint" id="pwdLimitHint" aria-live="polite">Use 8–12 characters.</p>
             </div>
 
             <!-- Confirm Password -->
@@ -159,7 +165,7 @@
                     <i class="bi bi-lock-fill" style="position:absolute;left:12px;top:50%;transform:translateY(-50%);color:var(--text-muted);"></i>
                     <input type="password" name="password_confirmation" id="pwd2" class="form-control-dark" autocomplete="new-password" aria-describedby="pwdMatch"
                            style="padding-left:36px;padding-right:40px;"
-                           placeholder="Re-enter your password" required>
+                           placeholder="Re-enter your password" required minlength="8" maxlength="12">
                     <button type="button" onclick="togglePwd('pwd2','eye2',this)" aria-label="Show confirm password" aria-pressed="false"
                             style="position:absolute;right:10px;top:50%;transform:translateY(-50%);background:none;border:none;color:var(--text-muted);cursor:pointer;padding:0;">
                         <i class="bi bi-eye" id="eye2"></i>
@@ -233,6 +239,7 @@ if (yearSelect) {
             if (trackRow) trackRow.style.display = 'block';
         } else {
             if (trackRow) trackRow.style.display = 'none';
+            updateSemesterOptions(yr, '');
             showSemesterSelect();
         }
     });
@@ -251,6 +258,7 @@ function selectTrack(track) {
 
     resetSemesterAndBlock();
     if (yr === '3' || yr === '4') {
+        updateSemesterOptions(yr, track);
         showSemesterSelect();
     }
 }
@@ -281,11 +289,31 @@ function showSemesterSelect() {
     if (semesterSelect) semesterSelect.disabled = false;
 }
 
+function updateSemesterOptions(year, track) {
+    if (!semesterSelect) return;
+    const availableSemesters = year === '3'
+        ? ['1', '2', '3']
+        : year === '4' && track === 'NT'
+            ? ['1']
+            : ['1', '2'];
+
+    semesterSelect.querySelectorAll('option[data-semester]').forEach(option => {
+        const isAvailable = availableSemesters.includes(option.dataset.semester);
+        option.hidden = !isAvailable;
+        option.disabled = !isAvailable;
+    });
+
+    if (!availableSemesters.includes(semesterSelect.value)) {
+        semesterSelect.value = '';
+    }
+}
+
 if (semesterSelect) {
     semesterSelect.addEventListener('change', function () {
         const yr = yearSelect ? yearSelect.value : '';
         const track = selectedTrack ? selectedTrack.value : '';
-        if (!yr || !this.value || ((yr === '3' || yr === '4') && !track)) {
+        const selectedOption = this.options[this.selectedIndex];
+        if (!yr || !this.value || selectedOption?.disabled || ((yr === '3' || yr === '4') && !track)) {
             if (blockRow) blockRow.style.display = 'none';
             if (blockSelect) blockSelect.disabled = true;
             return;
@@ -324,7 +352,56 @@ function togglePwd(id, iconId, button) {
 
 const pwd1 = document.getElementById('pwd1');
 const pwd2 = document.getElementById('pwd2');
+const studentIdField = document.getElementById('studentIdField');
+const emailField = document.getElementById('emailField');
+
+function formatStudentCodePrefix(value, showTrailingDash = false) {
+    const atIndex = value.indexOf('@');
+    const numberPart = atIndex === -1 ? value : value.slice(0, atIndex);
+    const suffix = atIndex === -1 ? '' : value.slice(atIndex);
+    if (!/^\d{0,2}-?\d{0,5}$/.test(numberPart)) return value;
+
+    const digits = numberPart.replace('-', '');
+    const formatted = digits.length > 2 || (digits.length === 2 && showTrailingDash)
+        ? `${digits.slice(0, 2)}-${digits.slice(2)}`
+        : digits;
+
+    return formatted + suffix;
+}
+
+if (studentIdField) {
+    studentIdField.addEventListener('input', (event) => {
+        const digits = studentIdField.value.replace(/\D/g, '').slice(0, 7);
+        const showTrailingDash = digits.length === 2 && (event.inputType || '').startsWith('insert');
+        studentIdField.value = digits.length > 2 || showTrailingDash
+            ? `${digits.slice(0, 2)}-${digits.slice(2)}`
+            : digits;
+        studentIdField.setCustomValidity(digits.length === 7 ? '' : 'Enter all 7 digits of your SR code.');
+    });
+}
+if (emailField) {
+    emailField.addEventListener('input', (event) => {
+        const numberPart = emailField.value.split('@')[0];
+        const digits = numberPart.replace(/\D/g, '');
+        const showTrailingDash = digits.length === 2 && (event.inputType || '').startsWith('insert');
+        emailField.value = formatStudentCodePrefix(emailField.value, showTrailingDash);
+    });
+}
+
 if (pwd1 && pwd2) {
+    const pwdLimitHint = document.getElementById('pwdLimitHint');
+    function updatePasswordLimit() {
+        if (!pwdLimitHint) return;
+        const length = pwd1.value.length;
+        if (length >= 12) {
+            pwdLimitHint.textContent = 'Maximum of 12 characters reached.';
+            pwdLimitHint.classList.add('is-mismatch');
+        } else {
+            pwdLimitHint.textContent = `${length}/12 characters. Minimum: 8.`;
+            pwdLimitHint.classList.remove('is-mismatch');
+        }
+    }
+
     function updatePasswordMatch() {
         const msg = document.getElementById('pwdMatch');
         if (!msg) return;
@@ -335,6 +412,7 @@ if (pwd1 && pwd2) {
         msg.classList.toggle('is-mismatch', !matches);
         pwd2.setCustomValidity(matches ? '' : 'Passwords do not match.');
     }
+    pwd1.addEventListener('input', updatePasswordLimit);
     pwd1.addEventListener('input', updatePasswordMatch);
     pwd2.addEventListener('input', updatePasswordMatch);
 }
@@ -360,8 +438,11 @@ if (pwd1 && pwd2) {
     }
 
     if (semester && (year === '1' || year === '2' || major)) {
-        semesterSelect.value = String(semester);
-        semesterSelect.dispatchEvent(new Event('change'));
+        const semesterOption = Array.from(semesterSelect.options).find(option => option.value === String(semester) && !option.disabled);
+        if (semesterOption) {
+            semesterSelect.value = String(semester);
+            semesterSelect.dispatchEvent(new Event('change'));
+        }
     }
     if (blockId && blockSelect) {
         const selectedBlock = Array.from(blockSelect.options).find(option => option.value === String(blockId));

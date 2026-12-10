@@ -26,11 +26,19 @@ class StoreCandidateRequest extends FormRequest
             'full_name' => ['required', 'string', 'max:150'],
             'party' => ['nullable', 'string', 'max:100'],
             'platform' => ['nullable', 'string'],
-            'education' => ['required', 'string', 'max:5000'],
-            'experience' => ['required', 'string', 'max:5000'],
-            'awards' => ['required', 'string', 'max:5000'],
-            'photo' => ['required', 'image', 'mimes:jpg,jpeg,png,webp', 'max:2048'],
+            'photo' => ['nullable', 'image', 'mimes:jpg,jpeg,png,webp', 'max:1024'],
+            'remove_photo' => ['nullable', 'boolean'],
             'is_active' => ['nullable', 'boolean'],
+        ];
+    }
+
+    public function messages(): array
+    {
+        return [
+            'photo.uploaded' => 'The server did not receive the photo. Refresh the page and select it again; the image will be converted automatically before upload.',
+            'photo.max' => 'The photo could not be resized correctly. Select it again so it can be optimized automatically before upload.',
+            'photo.mimes' => 'This image could not be converted. Try a JPG, PNG, GIF, WebP, or another image that opens in your browser.',
+            'photo.image' => 'Please select a valid image file.',
         ];
     }
 }

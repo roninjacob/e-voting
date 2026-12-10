@@ -8,21 +8,41 @@ use App\Http\Controllers\Admin\PositionController;
 use App\Http\Controllers\Admin\ResultsController;
 use App\Http\Controllers\Admin\StudentController;
 use App\Http\Controllers\Auth\AuthenticatedSessionController;
+use App\Http\Controllers\Auth\AccountEmailChangeController;
+use App\Http\Controllers\Auth\NewPasswordController;
+use App\Http\Controllers\Auth\PasswordResetLinkController;
 use App\Http\Controllers\Auth\RegisteredUserController;
 use App\Http\Controllers\DashboardController;
+use App\Http\Controllers\LandingPageController;
+use App\Http\Controllers\NotificationController;
+use App\Http\Controllers\ProfileController;
 use App\Http\Controllers\Voter\BallotController;
 use App\Http\Controllers\Voter\ElectionController as VoterElectionController;
 use App\Http\Controllers\Voter\PublishedResultsController;
 use App\Http\Controllers\Voter\VotingRecordController;
+use App\Http\Middleware\EnsureActiveAccount;
 use Illuminate\Support\Facades\Route;
 
-Route::redirect('/', '/dashboard');
+Route::get('/', LandingPageController::class)->name('home');
 
 Route::middleware('guest')->group(function (): void {
     Route::get('/login', [AuthenticatedSessionController::class, 'create'])->name('login');
     Route::get('/admin/login', [AuthenticatedSessionController::class, 'createAdmin'])->name('admin.login');
     Route::post('/login', [AuthenticatedSessionController::class, 'store'])->middleware('throttle:6,1')->name('login.store');
     Route::post('/admin/login', [AuthenticatedSessionController::class, 'store'])->middleware('throttle:6,1')->name('admin.login.store');
+    Route::get('/forgot-password', [PasswordResetLinkController::class, 'create'])->name('password.request');
+    Route::post('/forgot-password', [PasswordResetLinkController::class, 'store'])->middleware('throttle:3,1')->name('password.email');
+    Route::get('/forgot-password/verify', [PasswordResetLinkController::class, 'challenge'])->name('password.otp.challenge');
+    Route::post('/forgot-password/verify', [PasswordResetLinkController::class, 'verifyCode'])->middleware('throttle:6,1')->name('password.otp.verify');
+    Route::post('/forgot-password/resend', [PasswordResetLinkController::class, 'resendCode'])->middleware('throttle:3,1')->name('password.otp.resend');
+    Route::get('/forgot-password/new-password', [NewPasswordController::class, 'createWithOtp'])->name('password.otp.password');
+    Route::post('/forgot-password/new-password', [NewPasswordController::class, 'updateWithOtp'])->middleware('throttle:6,1')->name('password.otp.update');
+    Route::get('/reset-password/{token}', [NewPasswordController::class, 'create'])->name('password.reset');
+    Route::post('/reset-password', [NewPasswordController::class, 'store'])->middleware('throttle:6,1')->name('password.update');
+    Route::get('/forgot-password/change-email', [AccountEmailChangeController::class, 'create'])->name('password.email-change.request');
+    Route::post('/forgot-password/change-email', [AccountEmailChangeController::class, 'sendCode'])->middleware('throttle:3,1')->name('password.email-change.send');
+    Route::get('/forgot-password/change-email/verify', [AccountEmailChangeController::class, 'challenge'])->name('password.email-change.challenge');
+    Route::post('/forgot-password/change-email/verify', [AccountEmailChangeController::class, 'verifyCode'])->middleware('throttle:6,1')->name('password.email-change.confirm');
     Route::get('/register', [RegisteredUserController::class, 'create'])->name('register');
     Route::post('/register/email-otp', [RegisteredUserController::class, 'sendEmailOtp'])->middleware('throttle:3,1')->name('register.otp.send');
     Route::post('/register/email-otp/verify', [RegisteredUserController::class, 'verifyEmailOtp'])->middleware('throttle:6,1')->name('register.otp.verify');
@@ -30,23 +50,34 @@ Route::middleware('guest')->group(function (): void {
     Route::post('/register', [RegisteredUserController::class, 'store'])->middleware('throttle:3,1')->name('register.store');
 });
 
-Route::middleware('auth')->group(function (): void {
+Route::middleware(['auth', EnsureActiveAccount::class])->group(function (): void {
     Route::post('/logout', [AuthenticatedSessionController::class, 'destroy'])->name('logout');
+    Route::get('/notifications', [NotificationController::class, 'index'])->middleware('throttle:60,1')->name('notifications.index');
+    Route::patch('/notifications/{notificationId}/read', [NotificationController::class, 'markRead'])->name('notifications.read');
+    Route::patch('/notifications/read-all', [NotificationController::class, 'markAllRead'])->name('notifications.read-all');
     Route::get('/dashboard', DashboardController::class)->name('dashboard');
+    Route::get('/profile', [ProfileController::class, 'edit'])->name('profile.edit');
+    Route::put('/profile', [ProfileController::class, 'update'])->name('profile.update');
+    Route::patch('/profile/password', [ProfileController::class, 'updatePassword'])->name('profile.password.update');
     Route::prefix('voter')->name('voter.')->group(function (): void {
         Route::get('/elections', [VoterElectionController::class, 'index'])->name('elections');
         Route::get('/records', [VotingRecordController::class, 'index'])->name('records');
         Route::get('/elections/{election}/ballot', [BallotController::class, 'show'])->name('ballot.show');
         Route::post('/elections/{election}/ballot', [BallotController::class, 'store'])->name('ballot.store');
+        Route::get('/results', [PublishedResultsController::class, 'index'])->name('results.index');
         Route::get('/elections/{election}/results', [PublishedResultsController::class, 'show'])->name('results.show');
         Route::get('/elections/{election}/results/export', [PublishedResultsController::class, 'export'])->name('results.export');
     });
     Route::prefix('admin')->name('admin.')->middleware('role:admin,adviser,committee')->group(function (): void {
         Route::get('/blocks', [BlockController::class, 'index'])->name('blocks.index');
         Route::post('/blocks', [BlockController::class, 'store'])->name('blocks.store');
+        Route::put('/blocks/{block}', [BlockController::class, 'update'])->name('blocks.update');
         Route::delete('/blocks/{block}', [BlockController::class, 'destroy'])->name('blocks.destroy');
         Route::get('/students', [StudentController::class, 'index'])->name('students.index');
+        Route::post('/students/email-change-requests/{accountEmailChangeRequest}/approve', [StudentController::class, 'approveEmailChange'])->name('students.email-changes.approve');
+        Route::post('/students/email-change-requests/{accountEmailChangeRequest}/reject', [StudentController::class, 'rejectEmailChange'])->name('students.email-changes.reject');
         Route::post('/students/{user}/verify', [StudentController::class, 'verify'])->name('students.verify');
+        Route::patch('/students/{user}/status', [StudentController::class, 'toggleStatus'])->name('students.status');
         Route::delete('/students/{user}/reject', [StudentController::class, 'reject'])->name('students.reject');
         Route::delete('/students/{user}', [StudentController::class, 'destroy'])->name('students.destroy');
         Route::get('/elections', [AdminElectionController::class, 'index'])->name('elections.index');
@@ -56,12 +87,15 @@ Route::middleware('auth')->group(function (): void {
         Route::post('/elections/{election}/transition', [AdminElectionController::class, 'transition'])->name('elections.transition');
         Route::get('/elections/{election}/positions', [PositionController::class, 'index'])->name('positions.index');
         Route::post('/elections/{election}/positions', [PositionController::class, 'store'])->name('positions.store');
+        Route::put('/elections/{election}/positions/{position}', [PositionController::class, 'update'])->name('positions.update');
         Route::delete('/elections/{election}/positions/{position}', [PositionController::class, 'destroy'])->name('positions.destroy');
         Route::get('/elections/{election}/candidates', [CandidateController::class, 'index'])->name('candidates.index');
         Route::post('/elections/{election}/positions/{position}/candidates', [CandidateController::class, 'store'])->name('candidates.store');
+        Route::put('/elections/{election}/candidates/{candidate}', [CandidateController::class, 'update'])->name('candidates.update');
         Route::delete('/elections/{election}/candidates/{candidate}', [CandidateController::class, 'destroy'])->name('candidates.destroy');
         Route::get('/results', [ResultsController::class, 'index'])->name('results.index');
         Route::get('/elections/{election}/results', [ResultsController::class, 'show'])->name('results.show');
+        Route::get('/elections/{election}/results/export', [ResultsController::class, 'export'])->name('results.export');
         Route::get('/audit-log', [AuditLogController::class, 'index'])->name('audit-log.index');
     });
 });

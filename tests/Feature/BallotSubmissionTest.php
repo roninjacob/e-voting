@@ -5,6 +5,7 @@ namespace Tests\Feature;
 use App\Models\Block;
 use App\Models\Candidate;
 use App\Models\Election;
+use App\Models\ElectionEligibility;
 use App\Models\Position;
 use App\Models\User;
 use Illuminate\Foundation\Testing\RefreshDatabase;
@@ -54,6 +55,7 @@ class BallotSubmissionTest extends TestCase
         $block = Block::create(['program' => 'BSIT', 'section' => 'A', 'year_level' => 1, 'semester' => 1]);
         $voter = User::factory()->create(['role' => 'voter', 'block_id' => $block->id, 'is_verified' => true, 'is_active' => true]);
         $election = Election::create(['block_id' => $block->id, 'title' => 'Block Election', 'starts_at' => now()->subMinute(), 'ends_at' => now()->addDay(), 'status' => 'open']);
+        ElectionEligibility::create(['election_id' => $election->id, 'voter_id' => $voter->id, 'block_id' => $block->id]);
         $position = Position::create(['election_id' => $election->id, 'name' => 'President', 'max_votes' => 1, 'is_required' => true]);
         $photoPath = 'candidate-photos/candidate.jpg';
         Storage::disk('public')->put($photoPath, 'fake image');
@@ -98,6 +100,7 @@ class BallotSubmissionTest extends TestCase
         $block = Block::create(['program' => 'BSIT', 'section' => 'A', 'year_level' => 1, 'semester' => 1]);
         $voter = User::factory()->create(['block_id' => $block->id, 'is_verified' => true, 'is_active' => true]);
         $election = Election::create(['block_id' => $block->id, 'title' => 'Scheduled Election', 'starts_at' => now()->addHour(), 'ends_at' => now()->addDay(), 'status' => 'open']);
+        ElectionEligibility::create(['election_id' => $election->id, 'voter_id' => $voter->id, 'block_id' => $block->id]);
         $position = Position::create(['election_id' => $election->id, 'name' => 'President', 'max_votes' => 1, 'is_required' => true]);
         $candidate = Candidate::create(['position_id' => $position->id, 'full_name' => 'Candidate One']);
 
@@ -114,6 +117,7 @@ class BallotSubmissionTest extends TestCase
         $block = Block::create(['program' => 'BSIT', 'section' => 'A', 'year_level' => 1, 'semester' => 1]);
         $voter = User::factory()->create(['role' => 'voter', 'block_id' => $block->id, 'is_verified' => true, 'is_active' => true]);
         $election = Election::create(['title' => 'Election', 'block_id' => $block->id, 'status' => 'open', 'starts_at' => now()->subHour(), 'ends_at' => now()->addHour()]);
+        ElectionEligibility::create(['election_id' => $election->id, 'voter_id' => $voter->id, 'block_id' => $block->id]);
         $position = Position::create(['name' => 'President', 'election_id' => $election->id, 'max_votes' => 1]);
         $candidate = Candidate::create(['full_name' => 'Candidate', 'position_id' => $position->id]);
         $otherElection = Election::create(['title' => 'Other election', 'block_id' => $block->id, 'starts_at' => now(), 'ends_at' => now()->addDay()]);

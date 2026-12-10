@@ -7,6 +7,7 @@ use App\Models\BallotVote;
 use App\Models\Block;
 use App\Models\Candidate;
 use App\Models\Election;
+use App\Models\ElectionEligibility;
 use App\Models\Position;
 use App\Models\User;
 use App\Models\VoteReceipt;
@@ -24,6 +25,7 @@ class VotingRecordsResultsAuditTest extends TestCase
         $voter = User::factory()->create(['role' => 'voter', 'block_id' => $block->id, 'is_verified' => true, 'is_active' => true]);
         $otherVoter = User::factory()->create(['role' => 'voter', 'block_id' => $block->id, 'is_verified' => true, 'is_active' => true]);
         $election = $this->createElection($block, 'published');
+        ElectionEligibility::create(['election_id' => $election->id, 'voter_id' => $voter->id, 'block_id' => $block->id]);
         $ownReceipt = $this->createReceipt($election, $voter, 'own-receipt');
         $this->createReceipt($election, $otherVoter, 'other-receipt');
 
@@ -42,6 +44,7 @@ class VotingRecordsResultsAuditTest extends TestCase
         $block = $this->createBlock();
         $voter = User::factory()->create(['role' => 'voter', 'block_id' => $block->id, 'is_verified' => true, 'is_active' => true]);
         $election = $this->createElection($block, 'published');
+        ElectionEligibility::create(['election_id' => $election->id, 'voter_id' => $voter->id, 'block_id' => $block->id]);
         $position = Position::create(['election_id' => $election->id, 'name' => 'President', 'max_votes' => 1, 'is_required' => true]);
         $candidate = Candidate::create(['position_id' => $position->id, 'full_name' => 'Candidate One']);
         $this->createReceipt($election, $voter, 'aggregate-receipt');

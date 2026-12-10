@@ -1,12 +1,12 @@
 <!DOCTYPE html>
-<html lang="{{ str_replace('_', '-', app()->getLocale()) }}">
+<html lang="en">
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <title>{{ $title ?? 'CICS E-Voting' }} — CICS E-Voting</title>
     <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/css/bootstrap.min.css">
     <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/bootstrap-icons@1.11.3/font/bootstrap-icons.min.css">
-    <link rel="stylesheet" href="{{ asset('assets/css/style.css') }}">
+    <link rel="stylesheet" href="{{ asset('assets/css/style.css') }}?v={{ filemtime(public_path('assets/css/style.css')) }}">
     @stack('styles')
 </head>
 <body class="app-page app-dashboard">
@@ -81,9 +81,11 @@
             <div class="nav-section">Voter</div>
             @endif
 
-            <a href="{{ route('voter.elections') }}" class="{{ request()->routeIs('voter.elections') ? 'active' : '' }}">
-                <i class="bi bi-clipboard2-check"></i> {{ auth()->user()->isElectionManager() ? 'Student elections' : 'My dashboard' }}
-            </a>
+            @unless(auth()->user()->isElectionManager())
+                <a href="{{ route('voter.elections') }}" class="{{ request()->routeIs('voter.elections') ? 'active' : '' }}">
+                    <i class="bi bi-clipboard2-check"></i> My dashboard
+                </a>
+            @endunless
             @if(auth()->user()->isElectionManager())
                 <a href="{{ route('admin.results.index') }}" class="{{ request()->routeIs('admin.results.*') ? 'active' : '' }}">
                     <i class="bi bi-bar-chart"></i> Results
@@ -142,7 +144,10 @@
 
 </div>
 
+@include('components.action-confirmation-modal')
+
 <script src="https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/js/bootstrap.bundle.min.js"></script>
+<script src="{{ asset('assets/js/confirmation-modal.js') }}?v={{ filemtime(public_path('assets/js/confirmation-modal.js')) }}" defer></script>
 <script>
     const navToggle = document.getElementById('navToggle');
     const appSidebar = document.getElementById('appSidebar');

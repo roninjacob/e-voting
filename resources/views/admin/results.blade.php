@@ -2,13 +2,16 @@
 <div class="dashboard-topline">
     <span><i class="bi bi-bar-chart" aria-hidden="true"></i> Workspace <span>/</span> Results and recording</span>
     @if($election)
-        <span class="badge-status {{ $election->status === 'published' ? 'badge-published' : 'badge-closed' }}">{{ ucfirst($election->status) }}</span>
+        <div class="results-top-actions">
+            <span class="badge-status {{ $election->status === 'published' ? 'badge-published' : 'badge-closed' }}">{{ ucfirst($election->status) }}</span>
+            <a href="{{ route('admin.results.export', $election) }}" class="results-export-button"><i class="bi bi-filetype-pdf" aria-hidden="true"></i> Download PDF</a>
+        </div>
     @endif
 </div>
 
 <div class="page-header">
     <h2>Election Results</h2>
-    <div class="election-status-bar"><span>Live manager tallies and reconciliation checks</span></div>
+    <div class="election-status-bar"><span>Final vote totals, candidate rankings, and turnout</span></div>
 </div>
 
 <div class="row g-4">
@@ -41,38 +44,14 @@
         @if(!$election)
             <section class="dashboard-panel"><div class="dashboard-empty"><span class="dashboard-empty-icon"><i class="bi bi-bar-chart" aria-hidden="true"></i></span><h3>Select an election</h3><p>Choose a closed or published election to review turnout and vote totals.</p></div></section>
         @else
-            <div class="dashboard-stats mb-4">
+            <div class="dashboard-stats results-summary-stats mb-4">
                 <article class="dashboard-stat"><div class="dashboard-stat-top"><span>Eligible voters</span></div><strong>{{ $turnout['eligible'] }}</strong><small>Verified voters in the assigned block</small></article>
                 <article class="dashboard-stat"><div class="dashboard-stat-top"><span>Ballots cast</span></div><strong>{{ $turnout['cast'] }}</strong><small>{{ number_format($turnout['percent'], 2) }}% turnout</small></article>
                 <article class="dashboard-stat"><div class="dashboard-stat-top"><span>Reconciliation</span></div><strong>{{ $reconciliation ? 'Pass' : 'Review' }}</strong><small>{{ $reconciliation ? 'Totals remain within ballot limits' : 'A position exceeds its maximum possible votes' }}</small></article>
             </div>
 
             @foreach($positionStats as $stat)
-                @php($topVotes = $stat['candidate_rows']->max('votes') ?? 0)
-                <section class="dashboard-panel mb-4">
-                    <div class="dashboard-panel-head">
-                        <div><h2>{{ $stat['position']->name }}</h2><p>Candidate totals and share of recorded selections.</p></div>
-                        <span class="dashboard-soft-label {{ $stat['reconciles'] ? '' : 'text-danger' }}"><i class="bi {{ $stat['reconciles'] ? 'bi-check-circle' : 'bi-exclamation-triangle' }}" aria-hidden="true"></i>{{ $stat['reconciles'] ? 'Reconciled' : 'Needs review' }}</span>
-                    </div>
-                    <div class="dashboard-table-scroll">
-                        <table class="dashboard-table results-table">
-                            <thead><tr><th>Candidate</th><th>Votes</th><th>Share</th><th>Standing</th></tr></thead>
-                            <tbody>
-                            @forelse($stat['candidate_rows'] as $row)
-                                <tr>
-                                    <td><strong>{{ $row->name }}</strong>@if(!$row->is_active) <span class="dashboard-muted"> (inactive)</span>@endif</td>
-                                    <td>{{ $row->votes }}</td>
-                                    <td>{{ $stat['position_ballots'] > 0 ? number_format(($row->votes / $stat['position_ballots']) * 100, 2) : '0.00' }}%</td>
-                                    <td>@if($row->votes > 0 && $row->votes === $topVotes)<span class="badge-status badge-open">{{ $stat['tie'] ? 'Tied lead' : 'Leading' }}</span>@else — @endif</td>
-                                </tr>
-                            @empty
-                                <tr><td colspan="4" class="text-center dashboard-muted p-4">No votes recorded for this position.</td></tr>
-                            @endforelse
-                            </tbody>
-                        </table>
-                    </div>
-                    <div class="results-summary">Selections recorded: {{ $stat['position_ballots'] }} · Unused selection slots: {{ $stat['unused_selections'] }}</div>
-                </section>
+                @include('results.position-ranking', ['stat' => $stat])
             @endforeach
         @endif
     </div>
