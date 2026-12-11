@@ -304,7 +304,16 @@ body.landing-page :is(a, button) { font-family: inherit; }
     .landing-brand-logos img { width: 35px; height: 35px; }
     .landing-menu-toggle { display: grid; margin-left: auto; }
     .landing-nav { position: absolute; top: calc(100% + 1px); right: 0; left: 0; display: none; align-items: stretch; padding: 12px 18px 18px; border-bottom: 1px solid var(--landing-border); background: #fff; box-shadow: 0 12px 22px rgba(24,68,55,.11); }
-    .landing-nav.is-open { display: flex; flex-direction: column; gap: 0; }
+    .landing-nav.is-open {
+        display: flex;
+        flex-direction: column;
+        justify-content: flex-start;
+        gap: 0;
+        max-height: calc(100vh - 72px);
+        max-height: calc(100dvh - 72px);
+        overflow-y: auto;
+        overscroll-behavior: contain;
+    }
     .landing-nav > a { padding: 11px 5px; font-size: .84rem; }
     .landing-nav > a:not(.landing-nav-login)::after { display: none; }
     .landing-nav .landing-nav-login { align-self: flex-start; margin-top: 7px; padding-inline: 16px; }
@@ -354,6 +363,7 @@ body.landing-page :is(a, button) { font-family: inherit; }
     .landing-legal { gap: 20px; }
     .landing-footer-grid { grid-template-columns: 1fr 1fr; gap: 26px 18px; padding-block: 38px 30px; }
     .landing-footer-brand, .landing-footer-contact { grid-column: 1 / -1; }
+    .landing-footer-contact { overflow-wrap: anywhere; }
     .landing-footer-bottom { align-items: flex-start; flex-direction: column; }
 }
 @media (prefers-reduced-motion: reduce) {
