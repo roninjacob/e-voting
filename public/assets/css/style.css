@@ -2222,15 +2222,24 @@ body::before {
 .admin-candidate-position-head h3 { margin: 3px 0 0; color: #24483d; font-size: 1.05rem; font-weight: 800; }
 .admin-candidate-rule { color: #637b70; font-size: .73rem; }
 .admin-candidate-position-body { padding: 18px; }
-.admin-candidate-form { margin-bottom: 18px; padding: 17px; border: 1px solid #dce8e1; border-radius: 10px; background: #f8faf9; }
+.admin-candidate-form { container-type: inline-size; margin-bottom: 18px; padding: 17px; border: 1px solid #dce8e1; border-radius: 10px; background: #f8faf9; }
 .admin-candidate-form-heading { display: flex; align-items: center; gap: 8px; margin-bottom: 14px; color: #31594a; font-size: .84rem; font-weight: 800; }
 .admin-candidate-form-heading i { color: #287d70; }
+.admin-candidate-fields { display: grid; grid-template-columns: minmax(0, 1fr); gap: 14px; }
+.admin-candidate-fields > div { min-width: 0; }
+.admin-candidate-field-full { grid-column: 1 / -1; }
+.admin-candidate-form-actions { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: 8px; padding-top: 4px; }
+.admin-candidate-form-actions > button { max-width: 100%; white-space: normal; overflow-wrap: anywhere; }
+@container (min-width: 26rem) {
+    .admin-candidate-fields { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+}
 .admin-candidate-form .form-label { margin-bottom: 5px; color: #365a4d; font-size: .71rem; font-weight: 750; }
-.app-page.app-dashboard .admin-candidate-form .form-control { min-height: 40px; border: 1px solid #cbd9d1; border-radius: 7px; background: #fff; color: #203f35; font-size: .8rem; }
-.app-page.app-dashboard .admin-candidate-form textarea.form-control { min-height: auto; }
+.app-page.app-dashboard .admin-candidate-form .form-control { width: 100%; min-width: 0; min-height: 40px; border: 1px solid #cbd9d1; border-radius: 7px; background: #fff; color: #203f35; font-size: .8rem; }
+.app-page.app-dashboard .admin-candidate-form textarea.form-control { min-height: 6rem; resize: vertical; }
 .app-page.app-dashboard .admin-candidate-form .form-control:focus { border-color: #338779; box-shadow: 0 0 0 3px rgba(51,135,121,.13); }
 .app-page.app-dashboard .admin-candidate-form .form-control::placeholder { color: #75877e; opacity: 1; }
-.app-page.app-dashboard .admin-candidate-form input[type="file"]::file-selector-button { margin: -5px 10px -5px -7px; padding: 7px 10px; border: 0; border-radius: 6px; background: #e4f0e9; color: #285748; font-weight: 700; }
+.app-page.app-dashboard .admin-candidate-form input[type="file"] { padding: 5px; }
+.app-page.app-dashboard .admin-candidate-form input[type="file"]::file-selector-button { margin: 0 8px 0 0; padding: 6px 8px; border: 0; border-radius: 5px; background: #e4f0e9; color: #285748; font-weight: 700; }
 .admin-candidate-help { display: block; margin-top: 5px; color: #71867b; font-size: .68rem; }
 .candidate-photo-preview-row { display: flex; align-items: center; gap: 11px; padding-top: 2px; }
 .candidate-photo-preview-row[hidden] { display: none !important; }
@@ -2241,19 +2250,19 @@ body::before {
 .optional-mark { margin-left: 3px; color: #73877c; font-size: .64rem; font-weight: 500; text-transform: none; }
 .admin-candidate-list { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 340px), 1fr)); gap: 12px; }
 .admin-candidate-card { display: block; padding: 14px; border: 1px solid #dce7e0; border-radius: 10px; background: #fff; }
-.admin-candidate-card-main { display: flex; align-items: flex-start; gap: 12px; min-width: 0; }
+.admin-candidate-card-main { display: grid; grid-template-columns: auto minmax(0, 1fr); align-items: start; gap: 10px 12px; }
+.admin-candidate-controls { grid-column: 1 / -1; display: flex; flex-wrap: wrap; align-items: center; gap: 8px; padding-top: 8px; border-top: 1px solid #e4ece7; }
 .admin-candidate-actions { display: flex; align-items: center; gap: 6px; margin-left: auto; }
 .admin-candidate-actions form { margin: 0; }
 .admin-candidate-edit-form { margin: 14px 0 0; }
 .admin-candidate-edit-form[hidden] { display: none !important; }
 .admin-candidate-photo { width: 58px; height: 58px; flex: 0 0 58px; border: 2px solid #deebe3; border-radius: 50%; object-fit: cover; }
 .admin-candidate-photo--placeholder { display: grid; place-items: center; background: #edf5f0; color: #468575; font-size: 1.35rem; }
-.admin-candidate-info { min-width: 0; flex: 1; }
+.admin-candidate-info { min-width: 0; }
 .admin-candidate-info h4 { margin: 0 0 3px; color: #24483d; font-size: .88rem; font-weight: 800; overflow-wrap: anywhere; }
 .admin-candidate-info p { margin: 5px 0 0; color: #596f64; font-size: .73rem; line-height: 1.45; overflow-wrap: anywhere; }
 .admin-candidate-info .admin-candidate-party { color: #327666; font-weight: 650; }
 .admin-candidate-info p strong { color: #355c4c; }
-.admin-candidate-card .badge-status { flex: 0 0 auto; }
 .admin-candidate-empty { margin: 0; padding: 12px 14px; color: #71867b; font-size: .78rem; }
 .candidate-admin-locked { margin-bottom: 16px; padding: 12px 14px; border: 1px solid #e5e8d3; border-radius: 8px; background: #fbfaf2; color: #71633a; font-size: .78rem; }
 .student-status-action { display: inline-flex; align-items: center; justify-content: center; gap: 5px; min-height: 30px; padding: 0 8px; border: 1px solid; border-radius: 6px; background: #fff; font: inherit; font-size: .65rem; font-weight: 750; cursor: pointer; white-space: nowrap; }

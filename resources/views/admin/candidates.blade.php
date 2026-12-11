@@ -32,29 +32,29 @@
         <form method="POST" enctype="multipart/form-data" action="{{ route('admin.candidates.store', [$election, $position]) }}" class="admin-candidate-form">
             @csrf
             <div class="admin-candidate-form-heading"><i class="bi bi-person-plus" aria-hidden="true"></i> Add candidate for {{ $position->name }}</div>
-            <div class="row g-3 align-items-end">
-                <div class="col-12 col-lg-3">
+            <div class="admin-candidate-fields">
+                <div>
                     <label class="form-label" for="candidate-name-{{ $position->id }}">Candidate name <span class="required-mark">*</span></label>
                     <input id="candidate-name-{{ $position->id }}" class="form-control" name="full_name" maxlength="150" placeholder="Official full name" required>
                 </div>
-                <div class="col-12 col-lg-3">
+                <div>
                     <label class="form-label" for="candidate-party-{{ $position->id }}">Partylist <span class="optional-mark">Optional</span></label>
                     <input id="candidate-party-{{ $position->id }}" class="form-control" name="party" maxlength="100" placeholder="Partylist or Independent">
                 </div>
-                <div class="col-12 col-lg-4">
+                <div class="admin-candidate-field-full">
                     <label class="form-label" for="candidate-platform-{{ $position->id }}">Platform <span class="optional-mark">Optional</span></label>
-                    <textarea id="candidate-platform-{{ $position->id }}" class="form-control" name="platform" rows="2" placeholder="Candidate's platform"></textarea>
+                    <textarea id="candidate-platform-{{ $position->id }}" class="form-control" name="platform" rows="3" placeholder="Candidate's platform"></textarea>
                 </div>
-                <div class="col-12 col-lg-2">
+                <div class="admin-candidate-field-full">
                     <label class="form-label" for="candidate-photo-{{ $position->id }}">Photo <span class="optional-mark">Optional</span></label>
-                    <input id="candidate-photo-{{ $position->id }}" class="form-control candidate-photo-input" type="file" name="photo" accept="image/*">
-                    <small class="admin-candidate-help">Choose an image in any size; it is compressed below 1 MB before upload.</small>
+                    <input id="candidate-photo-{{ $position->id }}" class="form-control candidate-photo-input" type="file" name="photo" accept="image/*" aria-describedby="candidate-photo-help-{{ $position->id }}">
+                    <small class="admin-candidate-help" id="candidate-photo-help-{{ $position->id }}">The image is compressed below 1 MB before upload.</small>
                 </div>
-                <div class="col-12 candidate-photo-preview-row" hidden>
+                <div class="admin-candidate-field-full candidate-photo-preview-row" hidden>
                     <img class="candidate-photo-preview" alt="Candidate photo preview">
                     <span class="candidate-photo-status" role="status" aria-live="polite"></span>
                 </div>
-                <div class="col-12 d-flex justify-content-end">
+                <div class="admin-candidate-field-full admin-candidate-form-actions">
                     <button type="submit" class="dashboard-button"><i class="bi bi-plus-lg" aria-hidden="true"></i> Add to {{ $position->name }}</button>
                 </div>
             </div>
@@ -77,21 +77,23 @@
                             <p class="admin-candidate-party">{{ $candidate->party ?: 'No partylist listed' }}</p>
                             <p><strong>Platform:</strong> {{ $candidate->platform ?: 'Not provided yet' }}</p>
                         </div>
-                        <span class="badge-status {{ $candidate->is_active ? 'badge-open' : 'badge-closed' }}">{{ $candidate->is_active ? 'Active' : 'Inactive' }}</span>
-                        @if($canManageCandidates)
-                            <div class="admin-candidate-actions">
-                                <button type="button" class="btn-sm-icon" data-edit-form="edit-candidate-{{ $candidate->id }}" aria-expanded="false" title="Edit candidate {{ $candidate->full_name }}">
-                                    <i class="bi bi-pencil-square" aria-hidden="true"></i><span class="visually-hidden">Edit candidate</span>
-                                </button>
-                                <form method="POST" action="{{ route('admin.candidates.destroy', [$election, $candidate]) }}" data-confirm-title="Remove candidate?" data-confirm-message="{{ 'Remove '.$candidate->full_name.' from '.$position->name.'?' }}" data-confirm-accept="Remove candidate" data-confirm-variant="danger" data-confirm-eyebrow="Permanent action">
-                                    @csrf
-                                    @method('DELETE')
-                                    <button type="submit" class="btn-sm-icon danger" title="Remove candidate {{ $candidate->full_name }}" aria-label="Remove candidate {{ $candidate->full_name }}">
-                                        <i class="bi bi-trash" aria-hidden="true"></i>
+                        <div class="admin-candidate-controls">
+                            <span class="badge-status {{ $candidate->is_active ? 'badge-open' : 'badge-closed' }}">{{ $candidate->is_active ? 'Active' : 'Inactive' }}</span>
+                            @if($canManageCandidates)
+                                <div class="admin-candidate-actions">
+                                    <button type="button" class="btn-sm-icon" data-edit-form="edit-candidate-{{ $candidate->id }}" aria-expanded="false" title="Edit candidate {{ $candidate->full_name }}">
+                                        <i class="bi bi-pencil-square" aria-hidden="true"></i><span class="visually-hidden">Edit candidate</span>
                                     </button>
-                                </form>
-                            </div>
-                        @endif
+                                    <form method="POST" action="{{ route('admin.candidates.destroy', [$election, $candidate]) }}" data-confirm-title="Remove candidate?" data-confirm-message="{{ 'Remove '.$candidate->full_name.' from '.$position->name.'?' }}" data-confirm-accept="Remove candidate" data-confirm-variant="danger" data-confirm-eyebrow="Permanent action">
+                                        @csrf
+                                        @method('DELETE')
+                                        <button type="submit" class="btn-sm-icon danger" title="Remove candidate {{ $candidate->full_name }}" aria-label="Remove candidate {{ $candidate->full_name }}">
+                                            <i class="bi bi-trash" aria-hidden="true"></i>
+                                        </button>
+                                    </form>
+                                </div>
+                            @endif
+                        </div>
                     </div>
 
                     @if($canManageCandidates)
@@ -99,35 +101,35 @@
                             @csrf
                             @method('PUT')
                             <div class="admin-candidate-form-heading"><i class="bi bi-pencil-square" aria-hidden="true"></i> Edit {{ $position->name }} candidate</div>
-                            <div class="row g-3 align-items-end">
-                                <div class="col-12 col-lg-3">
+                            <div class="admin-candidate-fields">
+                                <div>
                                     <label class="form-label" for="edit-candidate-name-{{ $candidate->id }}">Candidate name <span class="required-mark">*</span></label>
                                     <input id="edit-candidate-name-{{ $candidate->id }}" class="form-control" name="full_name" maxlength="150" value="{{ $candidate->full_name }}" required>
                                 </div>
-                                <div class="col-12 col-lg-3">
+                                <div>
                                     <label class="form-label" for="edit-candidate-party-{{ $candidate->id }}">Partylist <span class="optional-mark">Optional</span></label>
                                     <input id="edit-candidate-party-{{ $candidate->id }}" class="form-control" name="party" maxlength="100" value="{{ $candidate->party }}">
                                 </div>
-                                <div class="col-12 col-lg-4">
+                                <div class="admin-candidate-field-full">
                                     <label class="form-label" for="edit-candidate-platform-{{ $candidate->id }}">Platform <span class="optional-mark">Optional</span></label>
-                                    <textarea id="edit-candidate-platform-{{ $candidate->id }}" class="form-control" name="platform" rows="2">{{ $candidate->platform }}</textarea>
+                                    <textarea id="edit-candidate-platform-{{ $candidate->id }}" class="form-control" name="platform" rows="3">{{ $candidate->platform }}</textarea>
                                 </div>
-                                <div class="col-12 col-lg-2">
+                                <div class="admin-candidate-field-full">
                                     <label class="form-label" for="edit-candidate-photo-{{ $candidate->id }}">New photo <span class="optional-mark">Optional</span></label>
-                                    <input id="edit-candidate-photo-{{ $candidate->id }}" class="form-control candidate-photo-input" type="file" name="photo" accept="image/*">
-                                    <small class="admin-candidate-help">Choose an image in any size; it is compressed below 1 MB before upload.</small>
+                                    <input id="edit-candidate-photo-{{ $candidate->id }}" class="form-control candidate-photo-input" type="file" name="photo" accept="image/*" aria-describedby="edit-candidate-photo-help-{{ $candidate->id }}">
+                                    <small class="admin-candidate-help" id="edit-candidate-photo-help-{{ $candidate->id }}">The image is compressed below 1 MB before upload.</small>
                                 </div>
                                 @if($candidate->photo_path)
-                                    <div class="col-12 d-flex align-items-center gap-2">
+                                    <div class="admin-candidate-field-full d-flex align-items-center gap-2">
                                         <img src="{{ asset('storage/'.$candidate->photo_path) }}" class="candidate-photo-preview" alt="Current photo for {{ $candidate->full_name }}">
                                         <label class="form-check-label small"><input class="form-check-input me-1" type="checkbox" name="remove_photo" value="1"> Remove current photo</label>
                                     </div>
                                 @endif
-                                <div class="col-12 candidate-photo-preview-row" hidden>
+                                <div class="admin-candidate-field-full candidate-photo-preview-row" hidden>
                                     <img class="candidate-photo-preview" alt="New candidate photo preview">
                                     <span class="candidate-photo-status" role="status" aria-live="polite"></span>
                                 </div>
-                                <div class="col-12 d-flex justify-content-end gap-2">
+                                <div class="admin-candidate-field-full admin-candidate-form-actions">
                                     <button type="button" class="btn btn-outline-secondary" data-cancel-edit="edit-candidate-{{ $candidate->id }}">Cancel</button>
                                     <button type="submit" class="dashboard-button"><i class="bi bi-check-lg" aria-hidden="true"></i> Save candidate</button>
                                 </div>
