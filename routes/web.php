@@ -7,8 +7,8 @@ use App\Http\Controllers\Admin\ElectionController as AdminElectionController;
 use App\Http\Controllers\Admin\PositionController;
 use App\Http\Controllers\Admin\ResultsController;
 use App\Http\Controllers\Admin\StudentController;
-use App\Http\Controllers\Auth\AuthenticatedSessionController;
 use App\Http\Controllers\Auth\AccountEmailChangeController;
+use App\Http\Controllers\Auth\AuthenticatedSessionController;
 use App\Http\Controllers\Auth\NewPasswordController;
 use App\Http\Controllers\Auth\PasswordResetLinkController;
 use App\Http\Controllers\Auth\RegisteredUserController;
@@ -28,8 +28,8 @@ Route::get('/', LandingPageController::class)->name('home');
 Route::middleware('guest')->group(function (): void {
     Route::get('/login', [AuthenticatedSessionController::class, 'create'])->name('login');
     Route::get('/admin/login', [AuthenticatedSessionController::class, 'createAdmin'])->name('admin.login');
-    Route::post('/login', [AuthenticatedSessionController::class, 'store'])->middleware('throttle:6,1')->name('login.store');
-    Route::post('/admin/login', [AuthenticatedSessionController::class, 'store'])->middleware('throttle:6,1')->name('admin.login.store');
+    Route::post('/login', [AuthenticatedSessionController::class, 'store'])->middleware('throttle:sign-in')->name('login.store');
+    Route::post('/admin/login', [AuthenticatedSessionController::class, 'store'])->middleware('throttle:sign-in')->name('admin.login.store');
     Route::get('/forgot-password', [PasswordResetLinkController::class, 'create'])->name('password.request');
     Route::post('/forgot-password', [PasswordResetLinkController::class, 'store'])->middleware('throttle:3,1')->name('password.email');
     Route::get('/forgot-password/verify', [PasswordResetLinkController::class, 'challenge'])->name('password.otp.challenge');
@@ -44,10 +44,10 @@ Route::middleware('guest')->group(function (): void {
     Route::get('/forgot-password/change-email/verify', [AccountEmailChangeController::class, 'challenge'])->name('password.email-change.challenge');
     Route::post('/forgot-password/change-email/verify', [AccountEmailChangeController::class, 'verifyCode'])->middleware('throttle:6,1')->name('password.email-change.confirm');
     Route::get('/register', [RegisteredUserController::class, 'create'])->name('register');
-    Route::post('/register/email-otp', [RegisteredUserController::class, 'sendEmailOtp'])->middleware('throttle:3,1')->name('register.otp.send');
-    Route::post('/register/email-otp/verify', [RegisteredUserController::class, 'verifyEmailOtp'])->middleware('throttle:6,1')->name('register.otp.verify');
+    Route::post('/register/email-otp', [RegisteredUserController::class, 'sendEmailOtp'])->middleware('throttle:registration-send')->name('register.otp.send');
+    Route::post('/register/email-otp/verify', [RegisteredUserController::class, 'verifyEmailOtp'])->middleware('throttle:registration-verify')->name('register.otp.verify');
     Route::post('/register/email-otp/reset', [RegisteredUserController::class, 'resetEmailVerification'])->name('register.otp.reset');
-    Route::post('/register', [RegisteredUserController::class, 'store'])->middleware('throttle:3,1')->name('register.store');
+    Route::post('/register', [RegisteredUserController::class, 'store'])->middleware('throttle:registration-send')->name('register.store');
 });
 
 Route::middleware(['auth', EnsureActiveAccount::class])->group(function (): void {

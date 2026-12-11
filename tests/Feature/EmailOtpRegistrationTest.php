@@ -7,8 +7,8 @@ use App\Models\Block;
 use App\Models\User;
 use Database\Seeders\BlockSeeder;
 use Illuminate\Foundation\Testing\RefreshDatabase;
-use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\Mail;
+use Illuminate\Support\Str;
 use Tests\TestCase;
 
 class EmailOtpRegistrationTest extends TestCase
@@ -125,12 +125,13 @@ class EmailOtpRegistrationTest extends TestCase
             'password_confirmation' => 'password123',
         ])->assertRedirect(route('register'));
 
-        $cacheKey = 'registration-email-otp:'.hash('sha256', $email);
-        Cache::forget($cacheKey);
+        $code = Mail::sent(RegistrationEmailOtp::class)->sole()->code;
 
-        $this->post(route('register.otp.verify'), ['otp' => '123456'])
-            ->assertRedirect(route('register'))
-            ->assertSessionHasErrors('otp');
+        $this->travel(11)->minutes(function () use ($code): void {
+            $this->post(route('register.otp.verify'), ['otp' => $code])
+                ->assertRedirect(route('register'))
+                ->assertSessionHasErrors('otp');
+        });
 
         $this->assertDatabaseMissing('users', ['email' => $email]);
     }
@@ -203,10 +204,83 @@ class EmailOtpRegistrationTest extends TestCase
             'password_confirmation' => 'password123',
         ])
             ->assertRedirect(route('register'))
-            ->assertSessionHasErrors('email');
+            ->assertSessionHasErrors('email')
+            ->assertSessionMissing('registration_otp_key');
 
         $this->assertDatabaseMissing('users', ['email' => $email]);
-        $this->assertFalse(Cache::has('registration-email-otp:'.hash('sha256', $email)));
+    }
+
+    public function test_students_on_the_same_network_can_register_and_verify_independently(): void
+    {
+        $this->seed(BlockSeeder::class);
+        Mail::fake();
+        $block = Block::query()->where('section', '1101')->firstOrFail();
+
+        foreach (range(1, 8) as $studentNumber) {
+            $email = "student{$studentNumber}@g.batstate-u.edu.ph";
+            $this->app['session.store']->flush();
+            $this->withCookie(config('session.cookie'), Str::random(40))
+                ->post(route('register.store'), $this->studentDetails($block, $email, sprintf('26-%05d', $studentNumber)))
+                ->assertRedirect(route('register'))
+                ->assertSessionHas('otp_sent');
+
+            $code = Mail::sent(RegistrationEmailOtp::class, fn (RegistrationEmailOtp $mail): bool => $mail->hasTo($email))->sole()->code;
+            $this->post(route('register.otp.verify'), ['otp' => $code])
+                ->assertRedirect(route('login'));
+        }
+
+        $this->assertDatabaseCount('users', 8);
+        Mail::assertSentCount(8);
+    }
+
+    public function test_start_and_resend_share_a_rate_limit_per_email(): void
+    {
+        $this->seed(BlockSeeder::class);
+        Mail::fake();
+        $block = Block::query()->where('section', '1101')->firstOrFail();
+        $this->post(route('register.store'), $this->studentDetails($block, 'limited@g.batstate-u.edu.ph', '26-00001'))
+            ->assertSessionHas('otp_sent');
+
+        $this->post(route('register.otp.send'))->assertSessionHas('otp_sent');
+        $this->post(route('register.otp.send'))->assertSessionHas('otp_sent');
+        $this->post(route('register.otp.send'))->assertTooManyRequests();
+
+        Mail::assertSentCount(3);
+    }
+
+    public function test_overlapping_registrations_keep_their_own_codes_and_reject_a_duplicate_email(): void
+    {
+        $this->seed(BlockSeeder::class);
+        Mail::fake();
+        $block = Block::query()->where('section', '1101')->firstOrFail();
+        $details = $this->studentDetails($block, 'overlap@g.batstate-u.edu.ph', '26-00001');
+        $firstSession = Str::random(40);
+        $secondSession = Str::random(40);
+
+        $this->withCookie(config('session.cookie'), $firstSession)
+            ->post(route('register.store'), $details)
+            ->assertSessionHas('otp_sent');
+        $firstCode = Mail::sent(RegistrationEmailOtp::class)->sole()->code;
+
+        $this->app['session.store']->flush();
+        $this->withCookie(config('session.cookie'), $secondSession)
+            ->post(route('register.store'), [...$details, 'student_id' => '26-00002'])
+            ->assertSessionHas('otp_sent');
+        $secondCode = Mail::sent(RegistrationEmailOtp::class)->last()->code;
+
+        $this->app['session.store']->flush();
+        $this->withCookie(config('session.cookie'), $firstSession)
+            ->post(route('register.otp.verify'), ['otp' => $firstCode])
+            ->assertRedirect(route('login'));
+
+        $this->app['session.store']->flush();
+        $this->withCookie(config('session.cookie'), $secondSession)
+            ->post(route('register.otp.verify'), ['otp' => $secondCode])
+            ->assertRedirect(route('register'))
+            ->assertSessionHasErrors('email');
+
+        $this->assertDatabaseCount('users', 1);
+        $this->assertDatabaseHas('users', ['email' => $details['email'], 'student_id' => '26-00001']);
     }
 
     public function test_student_id_must_be_seven_digits_and_unique(): void
@@ -256,5 +330,20 @@ class EmailOtpRegistrationTest extends TestCase
             ->assertSessionHasErrors('password');
 
         Mail::assertNothingSent();
+    }
+
+    /** @return array{name: string, student_id: string, email: string, year_level: int, semester: int, block_id: int, password: string, password_confirmation: string} */
+    private function studentDetails(Block $block, string $email, string $studentId): array
+    {
+        return [
+            'name' => 'Student',
+            'student_id' => $studentId,
+            'email' => $email,
+            'year_level' => 1,
+            'semester' => 1,
+            'block_id' => $block->id,
+            'password' => 'password123',
+            'password_confirmation' => 'password123',
+        ];
     }
 }

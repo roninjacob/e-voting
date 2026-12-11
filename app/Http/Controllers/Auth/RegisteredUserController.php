@@ -8,11 +8,13 @@ use App\Mail\RegistrationEmailOtp;
 use App\Models\Block;
 use App\Models\User;
 use App\Services\InAppNotificationService;
+use Illuminate\Database\UniqueConstraintViolationException;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\Hash;
 use Illuminate\Support\Facades\Mail;
+use Illuminate\Support\Str;
 use Illuminate\View\View;
 use RuntimeException;
 use Throwable;
@@ -34,7 +36,7 @@ class RegisteredUserController extends Controller
 
         $email = $registration['email'];
         try {
-            $this->issueEmailOtp($email);
+            $this->issueEmailOtp($request, $email);
         } catch (Throwable $exception) {
             report($exception);
 
@@ -59,17 +61,11 @@ class RegisteredUserController extends Controller
             return redirect()->route('register')->withErrors(['otp' => 'Submit your student details to request a verification code first.']);
         }
 
-        $cacheKey = $this->emailOtpCacheKey($email);
-        $hashedCode = Cache::get($cacheKey);
+        $cacheKey = $request->session()->get('registration_otp_key');
+        $hashedCode = is_string($cacheKey) ? Cache::get($cacheKey) : null;
 
         if (! is_string($hashedCode) || ! Hash::check($validated['otp'], $hashedCode)) {
             return redirect()->route('register')->withErrors(['otp' => 'The verification code is invalid or expired. Request a new code and try again.']);
-        }
-
-        if (User::query()->where('email', $email)->exists()) {
-            $this->resetPendingRegistration($request);
-
-            return redirect()->route('register')->withErrors(['email' => 'This email is already registered.']);
         }
 
         $studentId = $registration['student_id'] ?? null;
@@ -80,22 +76,33 @@ class RegisteredUserController extends Controller
             return redirect()->route('register')->withErrors(['student_id' => 'Enter your 7-digit SR code again.']);
         }
 
-        if (User::query()->where('student_id', $studentId)->exists()) {
+        try {
+            $student = User::create([
+                'name' => $registration['name'],
+                'student_id' => $studentId,
+                'email' => $email,
+                'block_id' => $registration['block_id'],
+                'password' => $registration['password'],
+                'role' => 'voter',
+                'is_verified' => false,
+                'email_verified_at' => now(),
+            ]);
+        } catch (UniqueConstraintViolationException $exception) {
+            if (User::query()->where('email', $email)->exists()) {
+                $errors = ['email' => 'This email is already registered.'];
+            } elseif (User::query()->where('student_id', $studentId)->exists()) {
+                $errors = ['student_id' => 'This SR code is already registered.'];
+            } else {
+                throw $exception;
+            }
+
             $this->resetPendingRegistration($request);
 
-            return redirect()->route('register')->withErrors(['student_id' => 'This SR code is already registered.']);
+            return redirect()->route('register')->withErrors($errors);
         }
 
-        $student = User::create([
-            'name' => $registration['name'],
-            'student_id' => $studentId,
-            'email' => $email,
-            'block_id' => $registration['block_id'],
-            'password' => $registration['password'],
-            'role' => 'voter',
-            'is_verified' => false,
-            'email_verified_at' => now(),
-        ]);
+        $this->resetPendingRegistration($request);
+
         $blockName = $student->block()->value('section');
         $notifications->notifyManagers(
             'student_registration',
@@ -104,8 +111,6 @@ class RegisteredUserController extends Controller
             route('admin.students.index', [], false),
             relatedUserId: $student->id,
         );
-        Cache::forget($cacheKey);
-        $request->session()->forget(['registration_pending', 'registration_otp_email']);
 
         return redirect()->route('login')->with('status', 'Registration submitted. Wait for an administrator to verify your account.');
     }
@@ -121,15 +126,9 @@ class RegisteredUserController extends Controller
     {
         $validated = $request->validated();
         $email = mb_strtolower($validated['email']);
-        $previousRegistration = $request->session()->get('registration_pending');
-
-        if (is_array($previousRegistration) && is_string($previousRegistration['email'] ?? null)) {
-            Cache::forget($this->emailOtpCacheKey($previousRegistration['email']));
-        }
-
-        $request->session()->forget(['registration_pending', 'registration_otp_email']);
+        $this->resetPendingRegistration($request);
         try {
-            $this->issueEmailOtp($email);
+            $this->issueEmailOtp($request, $email);
         } catch (Throwable $exception) {
             report($exception);
 
@@ -149,11 +148,12 @@ class RegisteredUserController extends Controller
         return redirect()->route('register')->with('otp_sent', 'A 6-digit verification code was sent to your email. It expires in 10 minutes.');
     }
 
-    private function issueEmailOtp(string $email): void
+    private function issueEmailOtp(Request $request, string $email): void
     {
         $code = (string) random_int(100000, 999999);
+        $cacheKey = 'registration-email-otp:'.Str::uuid();
         $otpStored = Cache::put(
-            $this->emailOtpCacheKey($email),
+            $cacheKey,
             Hash::make($code),
             now()->addMinutes(10)
         );
@@ -167,25 +167,27 @@ class RegisteredUserController extends Controller
                 ->to($email)
                 ->send(new RegistrationEmailOtp($code));
         } catch (Throwable $exception) {
-            Cache::forget($this->emailOtpCacheKey($email));
+            Cache::forget($cacheKey);
 
             throw $exception;
         }
+
+        $previousKey = $request->session()->get('registration_otp_key');
+        if (is_string($previousKey)) {
+            Cache::forget($previousKey);
+        }
+
+        $request->session()->put('registration_otp_key', $cacheKey);
     }
 
     private function resetPendingRegistration(Request $request): void
     {
-        $email = $request->session()->get('registration_otp_email');
+        $cacheKey = $request->session()->get('registration_otp_key');
 
-        if (is_string($email)) {
-            Cache::forget($this->emailOtpCacheKey($email));
+        if (is_string($cacheKey)) {
+            Cache::forget($cacheKey);
         }
 
-        $request->session()->forget(['registration_pending', 'registration_otp_email']);
-    }
-
-    private function emailOtpCacheKey(string $email): string
-    {
-        return 'registration-email-otp:'.hash('sha256', $email);
+        $request->session()->forget(['registration_pending', 'registration_otp_email', 'registration_otp_key']);
     }
 }

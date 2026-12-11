@@ -76,4 +76,20 @@ class AuthenticationApprovalTest extends TestCase
             ->assertDontSee('Demo Admin Account')
             ->assertDontSee('portal-tabs', false);
     }
+
+    public function test_a_sign_in_rate_limit_does_not_lock_out_another_account_on_the_same_network(): void
+    {
+        $student = User::factory()->create(['is_verified' => true, 'is_active' => true]);
+        $failedCredentials = ['email' => 'limited@example.edu', 'password' => 'invalid'];
+
+        foreach (range(1, 6) as $attempt) {
+            $this->post(route('login.store'), $failedCredentials)->assertSessionHasErrors('email');
+        }
+
+        $this->post(route('admin.login.store'), $failedCredentials)->assertTooManyRequests();
+
+        $this->post(route('login.store'), ['email' => $student->email, 'password' => 'password'])
+            ->assertRedirect(route('dashboard'));
+        $this->assertAuthenticatedAs($student);
+    }
 }
